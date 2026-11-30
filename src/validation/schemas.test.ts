@@ -39,6 +39,8 @@ import {
   observeLevelSchema,
   omitObserve,
   runStepsInputSchema,
+  seedContractInputSchema,
+  seedContractsInputSchema,
   toolSchemas,
   TARGET_TOOL_NAMES,
   withObserve,
@@ -572,6 +574,37 @@ describe('network mock schemas', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe('seed contract schemas', () => {
+  it.each(['cancun', 'prague', 'osaka', 'amsterdam'])(
+    'accepts the %s hardfork',
+    (hardfork) => {
+      expect(
+        seedContractInputSchema.safeParse({ contractName: 'hst', hardfork })
+          .success,
+      ).toBe(true);
+      expect(
+        seedContractsInputSchema.safeParse({ contracts: ['hst'], hardfork })
+          .success,
+      ).toBe(true);
+    },
+  );
+
+  it('rejects an unknown hardfork', () => {
+    expect(
+      seedContractInputSchema.safeParse({
+        contractName: 'hst',
+        hardfork: 'glamsterdam',
+      }).success,
+    ).toBe(false);
+    expect(
+      seedContractsInputSchema.safeParse({
+        contracts: ['hst'],
+        hardfork: 'glamsterdam',
+      }).success,
+    ).toBe(false);
   });
 });
 
