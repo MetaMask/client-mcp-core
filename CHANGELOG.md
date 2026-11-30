@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0]
+
+### Added
+
+- feat: log what each tool call acted on in .mm-daemon.log ([#133](https://github.com/MetaMask/client-mcp-core/pull/133))
+
+### Fixed
+
+- fix: resolve --frame to the one iframe inside a wrapper element ([#130](https://github.com/MetaMask/client-mcp-core/pull/130))
+- refactor: sort the routed CLI commands alphabetically ([#132](https://github.com/MetaMask/client-mcp-core/pull/132))
+- fix: fail fast when a screenshot selector matches nothing ([#129](https://github.com/MetaMask/client-mcp-core/pull/129))
+- fix: keep the Metro port the consumer resolved for cdp ([#128](https://github.com/MetaMask/client-mcp-core/pull/128))
+- fix: reject bad CLI input before starting the daemon ([#126](https://github.com/MetaMask/client-mcp-core/pull/126))
+- fix: refuse ambiguous mobile refs; tap unnamed and ambiguous refs by their bounds ([#127](https://github.com/MetaMask/client-mcp-core/pull/127))
+- fix: redact URLs in mock-network request records ([#125](https://github.com/MetaMask/client-mcp-core/pull/125))
+
 ## [0.15.0]
 
 ### Added
@@ -196,7 +212,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - feat: initial release
 
-[Unreleased]: https://github.com/MetaMask/client-mcp-core/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/MetaMask/client-mcp-core/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/MetaMask/client-mcp-core/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/MetaMask/client-mcp-core/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/MetaMask/client-mcp-core/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/MetaMask/client-mcp-core/compare/v0.13.0...v0.13.1
