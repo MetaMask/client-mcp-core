@@ -9,10 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.16.0]
 
-### Uncategorized
+### Added
+
+- feat: log what each tool call acted on in .mm-daemon.log ([#133](https://github.com/MetaMask/client-mcp-core/pull/133))
+
+### Fixed
 
 - fix: resolve --frame to the one iframe inside a wrapper element ([#130](https://github.com/MetaMask/client-mcp-core/pull/130))
-- feat: log what each tool call acted on in .mm-daemon.log ([#133](https://github.com/MetaMask/client-mcp-core/pull/133))
 - refactor: sort the routed CLI commands alphabetically ([#132](https://github.com/MetaMask/client-mcp-core/pull/132))
 - fix: fail fast when a screenshot selector matches nothing ([#129](https://github.com/MetaMask/client-mcp-core/pull/129))
 - fix: keep the Metro port the consumer resolved for cdp ([#128](https://github.com/MetaMask/client-mcp-core/pull/128))
