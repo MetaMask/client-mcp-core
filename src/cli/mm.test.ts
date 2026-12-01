@@ -4149,6 +4149,87 @@ describe('main', () => {
     process.argv = origArgv;
   });
 
+  it.each([
+    'launch --help',
+    'launch -h',
+    'launch --platform ios --help',
+    'stop --help',
+    'cleanup --shutdown -h',
+    'serve --background --help',
+    'click --help',
+    'status -h',
+  ])('prints help for `mm %s` without running it', async (command) => {
+    const { readDaemonState } = await import('../server/daemon-state.js');
+    const { spawn } = await import('node:child_process');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const origArgv = process.argv;
+    process.argv = ['node', 'mm', ...command.split(' ')];
+
+    try {
+      await expect(main()).rejects.toThrowError('process.exit');
+      expect(exitSpy).toHaveBeenCalledWith(0);
+      expect(stdoutSpy).toHaveBeenCalledWith(expect.stringContaining('Usage:'));
+      expect(stderrSpy).not.toHaveBeenCalled();
+      expect(fs.realpath).not.toHaveBeenCalled();
+      expect(readDaemonState).not.toHaveBeenCalled();
+      expect(spawn).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      process.argv = origArgv;
+    }
+  });
+
+  it('types --help as text when it is not the first argument', async () => {
+    const { readDaemonState, isDaemonAlive, isDaemonVersionMatch } =
+      await import('../server/daemon-state.js');
+    vi.mocked(readDaemonState).mockResolvedValueOnce({
+      port: 3000,
+      pid: 123,
+      nonce: 'abc',
+      startedAt: '2024-01-01',
+      version: '1.0.0',
+      subPorts: {},
+    });
+    vi.mocked(isDaemonAlive).mockResolvedValueOnce(true);
+    vi.mocked(isDaemonVersionMatch).mockReturnValueOnce(true);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true, result: {} }),
+    } as Response);
+
+    const origArgv = process.argv;
+    process.argv = ['node', 'mm', 'type', 'e5', '--help'];
+
+    try {
+      await main();
+    } finally {
+      process.argv = origArgv;
+    }
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:3000/tool/type',
+      expect.objectContaining({
+        body: JSON.stringify({ a11yRef: 'e5', text: '--help' }),
+      }),
+    );
+  });
+
+  it('rejects an unknown command before its --help flag', async () => {
+    const origArgv = process.argv;
+    process.argv = ['node', 'mm', 'frobnicate', '--help'];
+
+    try {
+      await expect(main()).rejects.toThrowError('process.exit');
+      expectFailure(expect.stringContaining("unknown command 'frobnicate'"), 2);
+      expect(stdoutSpy).not.toHaveBeenCalledWith(
+        expect.stringContaining('Usage:'),
+      );
+    } finally {
+      process.argv = origArgv;
+    }
+  });
+
   it('routes stop command to handleStop', async () => {
     const { readDaemonState } = await import('../server/daemon-state.js');
     vi.mocked(readDaemonState).mockResolvedValueOnce(null);

@@ -121,6 +121,31 @@ function isKnownCommand(
   );
 }
 
+/**
+ * Whether the argument is `--help` or `-h`.
+ *
+ * @param arg - A CLI argument.
+ * @returns True for a help flag.
+ */
+function isHelpFlag(arg: string | undefined): boolean {
+  return arg === '--help' || arg === '-h';
+}
+
+/**
+ * Whether `mm <command> <args>` asks for help: a help flag right after the
+ * command, or anywhere for a lifecycle command. Other commands take free
+ * text, so `mm type e5 --help` types `--help`.
+ *
+ * @param command - The command.
+ * @param args - The arguments after the command.
+ * @returns True when the command must print help and not run.
+ */
+function isHelpRequest(command: string, args: string[]): boolean {
+  return (LIFECYCLE_COMMANDS as readonly string[]).includes(command)
+    ? args.some(isHelpFlag)
+    : isHelpFlag(args[0]);
+}
+
 const DAEMON_POLL_INTERVAL_MS = 200;
 const DAEMON_START_TIMEOUT_MS = 30_000;
 const DAEMON_POLL_MAX_ATTEMPTS =
@@ -495,22 +520,24 @@ export async function main(): Promise<void> {
     resolvePretty(pretty, process.env.MM_PRETTY, process.stdout.isTTY),
   );
 
-  if (
-    remainingArgs.length === 0 ||
-    remainingArgs[0] === '--help' ||
-    remainingArgs[0] === '-h'
-  ) {
+  if (remainingArgs.length === 0 || isHelpFlag(remainingArgs[0])) {
     printHelp();
     process.exit(0);
   }
 
-  const worktreeRoot = await resolveWorktreeRoot(projectPath);
   const args = remainingArgs;
   const command = args[0];
 
   if (!isKnownCommand(command)) {
     failUsage(`unknown command '${command}'. Run 'mm --help' for usage.`);
   }
+
+  if (isHelpRequest(command, args.slice(1))) {
+    printHelp();
+    process.exit(0);
+  }
+
+  const worktreeRoot = await resolveWorktreeRoot(projectPath);
 
   if (command === 'serve') {
     const background = args.includes('--background');
