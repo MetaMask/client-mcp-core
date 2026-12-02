@@ -94,7 +94,10 @@ export type PlatformScreenshotOptions = {
   fullPage?: boolean;
   selector?: string;
   includeBase64?: boolean;
-  /** Browser: how long to wait for `selector`, in ms. */
+  /**
+   * Browser: how long to wait for `selector` to appear, in ms. Without it, a
+   * selector that matches nothing fails after `MISSING_TARGET_WAIT_MS`.
+   */
   timeoutMs?: number;
 };
 

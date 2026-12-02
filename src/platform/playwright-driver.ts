@@ -472,7 +472,7 @@ export class PlaywrightPlatformDriver implements IPlatformDriver {
         new Map(),
         options.timeoutMs ?? DEFAULT_INTERACTION_TIMEOUT_MS,
         undefined,
-        { missingTargetWaitMs: MISSING_TARGET_WAIT_MS },
+        { missingTargetWaitMs: options.timeoutMs ?? MISSING_TARGET_WAIT_MS },
       );
     }
     return this.#sessionManager.screenshot({

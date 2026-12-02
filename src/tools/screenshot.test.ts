@@ -365,6 +365,130 @@ describe('screenshotTool', () => {
       expect(screenshot.mock.calls[1][0]).not.toHaveProperty('timeoutMs');
     });
 
+    /**
+     * Builds a locator for an element that is added after `appearsAfterMs`
+     * (never when undefined), as `waitFor` sees it.
+     *
+     * @param appearsAfterMs - When the element is added.
+     * @param visible - Whether the element is visible once added.
+     * @returns The locator.
+     */
+    function createLateLocator(
+      appearsAfterMs: number | undefined,
+      visible = true,
+    ) {
+      let attached = false;
+      const timeoutError = (timeout: number): Error =>
+        Object.assign(
+          new Error(`locator.waitFor: Timeout ${timeout}ms exceeded.`),
+          { name: 'TimeoutError' },
+        );
+      const locator = createMockLocator();
+      vi.mocked(locator.first).mockReturnValue(locator);
+      vi.mocked(locator.count).mockImplementation(async () =>
+        attached ? 1 : 0,
+      );
+      vi.mocked(locator.waitFor).mockImplementation(async (options) => {
+        const timeout = options?.timeout ?? 0;
+        if (options?.state === 'attached') {
+          attached = appearsAfterMs !== undefined && timeout >= appearsAfterMs;
+        }
+        if (!attached || (options?.state === 'visible' && !visible)) {
+          throw timeoutError(timeout);
+        }
+      });
+      return locator;
+    }
+
+    describe.each([
+      ['--selector', { selector: '#late' }],
+      ['--frame', { frame: { testId: 'chart' } }],
+      [
+        '--frame and --selector',
+        { frame: { testId: 'chart' }, selector: '#late' },
+      ],
+    ])('with %s', (_label, input) => {
+      it('fails fast on a missing element without a timeout', async () => {
+        const context = createMockContext();
+        const locator = createLateLocator(3500);
+        vi.mocked(context.page.locator).mockReturnValue(locator);
+
+        const result = await screenshotTool(input, context);
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe(ErrorCodes.MM_TARGET_NOT_FOUND);
+          expect(result.error.message).toContain(
+            'matched 0 elements after 2000ms',
+          );
+        }
+        expect(context.sessionManager.screenshot).not.toHaveBeenCalled();
+      });
+
+      it('captures an element that appears within the timeout', async () => {
+        const context = createMockContext();
+        vi.mocked(context.page.locator).mockReturnValue(
+          createLateLocator(3500),
+        );
+        vi.spyOn(context.sessionManager, 'screenshot').mockResolvedValue({
+          path: '/path/to/late.png',
+          base64: '',
+        });
+
+        const result = await screenshotTool(
+          { ...input, timeoutMs: 10000 },
+          context,
+        );
+
+        expect(result).toStrictEqual({
+          ok: true,
+          result: { path: '/path/to/late.png' },
+        });
+      });
+
+      it('returns MM_TARGET_NOT_FOUND when the element never appears within the timeout', async () => {
+        const context = createMockContext();
+        const locator = createLateLocator(undefined);
+        vi.mocked(context.page.locator).mockReturnValue(locator);
+
+        const result = await screenshotTool(
+          { ...input, timeoutMs: 3000 },
+          context,
+        );
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe(ErrorCodes.MM_TARGET_NOT_FOUND);
+          expect(result.error.message).toMatch(
+            /matched 0 elements after \d+ms$/u,
+          );
+        }
+        expect(locator.waitFor).toHaveBeenCalledWith({
+          state: 'attached',
+          timeout: expect.toSatisfy((ms: number) => ms > 2900 && ms <= 3000),
+        });
+        expect(context.sessionManager.screenshot).not.toHaveBeenCalled();
+      });
+
+      it('returns MM_SCREENSHOT_FAILED when the element stays hidden', async () => {
+        const context = createMockContext();
+        vi.mocked(context.page.locator).mockReturnValue(
+          createLateLocator(0, false),
+        );
+
+        const result = await screenshotTool(
+          { ...input, timeoutMs: 3000 },
+          context,
+        );
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe(ErrorCodes.MM_SCREENSHOT_FAILED);
+        }
+        expect(context.sessionManager.screenshot).not.toHaveBeenCalled();
+      });
+    });
+
     it('does not set a timeout for a full-page capture', async () => {
       const context = createMockContext();
       const screenshot = vi

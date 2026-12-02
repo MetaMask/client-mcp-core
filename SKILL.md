@@ -323,7 +323,7 @@ Captures a screenshot of the current page.
 mm screenshot [--name <name>] [--selector <css>] [--timeout <ms>] [--frame <iframe>]
 ```
 
-`--selector` captures one element and waits up to `--timeout` for it (default: 15s); a selector that matches no element fails fast with `MM_TARGET_NOT_FOUND`. `--frame` (browser) captures an iframe, or with `--selector` the element inside it.
+`--selector` captures one element and waits for it to become visible (default: 15s). `--frame` (browser) captures an iframe, or with `--selector` the element inside it. Without `--timeout`, a selector or frame that matches no element fails after 2s with `MM_TARGET_NOT_FOUND`; with `--timeout`, the command waits that long for it to appear, so pass one when the screen is still loading.
 
 Returns: file path, dimensions.
 
