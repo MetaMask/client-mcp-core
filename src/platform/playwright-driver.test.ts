@@ -868,7 +868,7 @@ describe('PlaywrightPlatformDriver', () => {
       });
     });
 
-    it('waits for the selector with the given budget before capturing', async () => {
+    it('waits the given timeout for the selector to appear before capturing', async () => {
       const page = createMockPage();
       const sessionManager = createMockSessionManager({ hasActive: true });
       const wait = vi
@@ -883,7 +883,7 @@ describe('PlaywrightPlatformDriver', () => {
       await driver.screenshot({
         name: 'element',
         selector: '.modal',
-        timeoutMs: 2000,
+        timeoutMs: 10000,
       });
 
       expect(wait).toHaveBeenCalledWith(
@@ -891,14 +891,14 @@ describe('PlaywrightPlatformDriver', () => {
         'selector',
         '.modal',
         expect.any(Map),
-        2000,
+        10000,
         undefined,
-        { missingTargetWaitMs: MISSING_TARGET_WAIT_MS },
+        { missingTargetWaitMs: 10000 },
       );
       expect(sessionManager.screenshot).toHaveBeenCalledOnce();
     });
 
-    it('defaults the selector budget to the interaction timeout', async () => {
+    it('defaults the selector budget to the interaction timeout and fails fast on a missing selector', async () => {
       const wait = vi
         .spyOn(discoveryModule, 'waitForTarget')
         .mockResolvedValue(createMockLocator() as any);
