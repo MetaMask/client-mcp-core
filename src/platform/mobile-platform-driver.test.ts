@@ -1176,6 +1176,53 @@ describe('MobilePlatformDriver', () => {
       expect(tree.warnings).toStrictEqual(expected);
     });
 
+    it('adds what to do to a flat-fallback warning', async () => {
+      const backend = createMockBackend({
+        snapshot: vi.fn().mockResolvedValue({
+          platform: 'ios',
+          hierarchy: [makeElement({ label: 'Send', identifier: 'send' })],
+          raw: '[]',
+          timestamp: Date.now(),
+          warnings: [
+            'ax-tree-fallback(from=axbridge,to=ax,reason=not-responding)',
+          ],
+        }),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      const { warnings } = await driver.getAccessibilityTree();
+
+      expect(warnings).toStrictEqual([
+        'ax-tree-fallback(from=axbridge,to=ax,reason=not-responding): the full read failed, so containers, screen markers and row texts can be missing and `wait-for` on them can time out. Confirm the screen with a control that is present or `mm screenshot`; tap a missing element with `mm tap-coordinates <x> <y>` (same units as `bounds`).',
+      ]);
+    });
+
+    it('adds what to do to each warning when a fallback read is also truncated', async () => {
+      const backend = createMockBackend({
+        snapshot: vi.fn().mockResolvedValue({
+          platform: 'ios',
+          hierarchy: [makeElement({ label: 'Send', identifier: 'send' })],
+          raw: '[]',
+          timestamp: Date.now(),
+          warnings: [
+            'ax-tree-fallback(from=axbridge,to=ax,reason=error)',
+            'ax-tree-truncated(backend=ax,depth=51,nodes=166)',
+          ],
+        }),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      const { warnings } = await driver.captureScreen();
+
+      expect(warnings).toHaveLength(2);
+      expect(warnings?.[0]).toMatch(
+        /^ax-tree-fallback\(from=axbridge,to=ax,reason=error\): the full read failed, /u,
+      );
+      expect(warnings?.[1]).toMatch(
+        /^ax-tree-truncated\(backend=ax,depth=51,nodes=166\): the tree hit the device read limit, /u,
+      );
+    });
+
     it('has no warnings key when the snapshot has no warnings', async () => {
       const snapshot = {
         platform: 'ios',

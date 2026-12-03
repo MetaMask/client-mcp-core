@@ -66,13 +66,13 @@ Observations contain `testIds`, `a11y`, (browser, after a mutating or batch call
 
 On mobile, each observation and `describe-screen` comes from one device snapshot. The Android system status bar and navigation bar and the Expo DevLauncher "Tools" button (iOS `gearshape.fill`) are not part of the app and are removed from `testIds` and `a11y`. Other system windows, such as the biometric prompt (`com.android.systemui:id/biometric_*`), are kept.
 
-**Mobile `warnings`.** When the device read has a problem, `describe-screen`, `accessibility-snapshot` and observations carry a top-level `warnings` array; without one there is no `warnings` key. Each entry is a code, its details, then what to do. On iOS, a deep screen can hit the device's accessibility read limit:
+**Mobile `warnings`.** When the device read has a problem, `describe-screen`, `accessibility-snapshot` and observations carry a top-level `warnings` array; without one there is no `warnings` key. Each entry is a code, its details, then what to do. On iOS there are two codes: `ax-tree-truncated` (the read stopped at the device's size limit) and `ax-tree-fallback` (the full read failed, for example on a very deep screen, and a flat read served the tree). Example:
 
 ```json
 "warnings": ["ax-tree-truncated(backend=axbridge-exclusive,depth=51,nodes=166): the tree hit the device read limit, so elements on screen can be missing from a11y and testIds. See them with `mm screenshot`; tap one with `mm tap-coordinates <x> <y>` (same units as `bounds`)."]
 ```
 
-Then an element you can see can be missing from `a11y` and `testIds`, and a `--testid` or ref target for it can fail with `MM_TARGET_NOT_FOUND` (the target commands search the same device read). Do not conclude that the element is not on screen: run `mm screenshot`, find it, and tap it with `mm tap-coordinates <x> <y>`.
+With either code, an element you can see can be missing from `a11y` and `testIds`, and a `--testid` or ref target for it can fail with `MM_TARGET_NOT_FOUND` (the target commands search the same device read). Do not conclude that the element is not on screen: run `mm screenshot`, find it, and tap it with `mm tap-coordinates <x> <y>`. After `ax-tree-fallback`, labelled controls usually remain, but containers and screen markers (for example `wallet-screen`) are often missing, so `mm wait-for --testid` on them can time out on the right screen: confirm the screen with a control that is present instead.
 
 On Android, a navigating tap can be observed while the new screen is still mounting: the screen-level test IDs are already there but much of the tree is not (P1-32 saw 51 of 360 nodes). The settle retries a screen that is still tearing down (the old screen's test IDs with most of its nodes gone), not one that is still filling in. When an observation looks partial, run `mm describe-screen` before acting on it.
 

@@ -1294,6 +1294,8 @@ type BoundsRef = {
 const WARNING_ADVICE: Record<string, string> = {
   'ax-tree-truncated':
     'the tree hit the device read limit, so elements on screen can be missing from a11y and testIds. See them with `mm screenshot`; tap one with `mm tap-coordinates <x> <y>` (same units as `bounds`).',
+  'ax-tree-fallback':
+    'the full read failed, so containers, screen markers and row texts can be missing and `wait-for` on them can time out. Confirm the screen with a control that is present or `mm screenshot`; tap a missing element with `mm tap-coordinates <x> <y>` (same units as `bounds`).',
 };
 
 /**
