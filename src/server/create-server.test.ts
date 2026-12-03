@@ -3223,6 +3223,7 @@ describe('createServer abort, ref generations and observations', () => {
 
     let minute = 0;
     let names: string[] = [];
+    let warnings: string[] | undefined;
     let backend: {
       platform: 'android';
       snapshot: ReturnType<typeof vi.fn>;
@@ -3235,6 +3236,7 @@ describe('createServer abort, ref generations and observations', () => {
     const startWithRealDriver = async (): Promise<void> => {
       minute = 0;
       names = ['Wallet'];
+      warnings = undefined;
       backend = {
         platform: 'android',
         // A new clock value on every snapshot, like a real status bar.
@@ -3245,6 +3247,7 @@ describe('createServer abort, ref generations and observations', () => {
             hierarchy: screen(`12:${String(minute).padStart(2, '0')}`, names),
             raw: '',
             timestamp: 0,
+            ...(warnings && { warnings }),
           };
         }),
         getWindowSize: vi.fn().mockResolvedValue({ width: 1080, height: 2400 }),
@@ -3312,6 +3315,55 @@ describe('createServer abort, ref generations and observations', () => {
       expect(body.ok).toBe(true);
       expect(backend.snapshot).toHaveBeenCalledTimes(1);
       expect(JSON.stringify(body)).not.toContain('systemui');
+    });
+    describe('device snapshot warnings', () => {
+      const truncated = 'ax-tree-truncated(depth=51,nodes=166)';
+
+      const inputOf = (tool: string): Record<string, unknown> =>
+        tool === 'click' ? { testId: 'btn-Wallet' } : {};
+
+      it.each([
+        ['describe_screen', 'result'],
+        ['accessibility_snapshot', 'result'],
+        ['click', 'observations'],
+      ] as const)('reports them in %s (%s)', async (tool, part) => {
+        await startWithRealDriver();
+        warnings = [truncated];
+
+        const { body } = await post(`/tool/${tool}`, inputOf(tool));
+
+        const reported = (body[part] as { warnings?: string[] }).warnings;
+        expect(reported).toHaveLength(1);
+        expect(reported?.[0]).toMatch(
+          /^ax-tree-truncated\(depth=51,nodes=166\): .*`mm screenshot`.*`mm tap-coordinates <x> <y>`/u,
+        );
+      });
+
+      it('keeps them in a diff observation', async () => {
+        await startWithRealDriver();
+        await post('/tool/click', { testId: 'btn-Wallet' });
+        names = ['Wallet', 'Send'];
+        warnings = [truncated];
+
+        const { body } = await post('/tool/click', { testId: 'btn-Wallet' });
+
+        expect(body.observations?.a11y.diff).toBeDefined();
+        expect(
+          (body.observations as { warnings?: string[] }).warnings?.[0],
+        ).toMatch(/^ax-tree-truncated\(/u);
+      });
+
+      it.each(['describe_screen', 'accessibility_snapshot', 'click'])(
+        'has no warnings key in %s when there are none',
+        async (tool) => {
+          await startWithRealDriver();
+
+          const { body } = await post(`/tool/${tool}`, inputOf(tool));
+
+          expect(body.ok).toBe(true);
+          expect(JSON.stringify(body)).not.toContain('warnings');
+        },
+      );
     });
   });
 

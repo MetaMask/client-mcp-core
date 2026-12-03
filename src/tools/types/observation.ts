@@ -22,6 +22,8 @@ export type StepRecordObservation = {
    * (spinners) and network requests are not checked.
    */
   animationsSettled?: boolean;
+  /** Mobile: problems with the device read. Absent when none. */
+  warnings?: string[];
 };
 
 /**

@@ -187,6 +187,34 @@ describe('discovery-tools', () => {
       }
     });
 
+    it('returns the driver warnings, and no warnings key without them', async () => {
+      const context = createMockContext();
+      const getAccessibilityTree = vi
+        .fn()
+        .mockResolvedValueOnce({
+          nodes: [],
+          refMap: new Map(),
+          warnings: ['ax-tree-truncated(depth=51,nodes=166): advice'],
+        })
+        .mockResolvedValueOnce({ nodes: [], refMap: new Map() });
+      const toolContext = {
+        ...context,
+        driver: { getAccessibilityTree },
+      } as unknown as ToolContext;
+
+      const truncated = await accessibilitySnapshotTool({}, toolContext);
+      const complete = await accessibilitySnapshotTool({}, toolContext);
+
+      expect(truncated).toStrictEqual({
+        ok: true,
+        result: {
+          warnings: ['ax-tree-truncated(depth=51,nodes=166): advice'],
+          nodes: [],
+        },
+      });
+      expect(complete).toStrictEqual({ ok: true, result: { nodes: [] } });
+    });
+
     it('uses root selector when provided', async () => {
       const context = createMockContext();
 
@@ -588,6 +616,38 @@ describe('discovery-tools', () => {
       expect(context.sessionManager.setRefMap).toHaveBeenCalledWith(
         screenRefMap,
       );
+    });
+
+    it('returns the warnings of the captured screen first, and no warnings key without them', async () => {
+      const context = createMockContext();
+      const screen = {
+        nodes: [],
+        refMap: new Map(),
+        getTestIds: vi.fn().mockResolvedValue([]),
+      };
+      const captureScreen = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ...screen,
+          warnings: ['ax-tree-truncated(depth=51,nodes=166): advice'],
+        })
+        .mockResolvedValueOnce(screen);
+      const toolContext = {
+        ...context,
+        driver: {
+          getAppState: vi.fn().mockResolvedValue({ isLoaded: true }),
+          captureScreen,
+        },
+      } as unknown as ToolContext;
+
+      const truncated = await describeScreenTool({}, toolContext);
+      const complete = await describeScreenTool({}, toolContext);
+
+      expect(truncated.ok && Object.keys(truncated.result)[0]).toBe('warnings');
+      expect(truncated.ok && truncated.result.warnings).toStrictEqual([
+        'ax-tree-truncated(depth=51,nodes=166): advice',
+      ]);
+      expect(complete.ok && 'warnings' in complete.result).toBe(false);
     });
 
     it('reads the app state and captures the screen at the same time', async () => {

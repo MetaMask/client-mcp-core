@@ -31,7 +31,11 @@ import type { ISessionManager } from './session-manager.js';
 import pkg from '../../package.json';
 import type { PortMap, WorkflowContext } from '../capabilities/context.js';
 import { PlaywrightPlatformDriver } from '../platform/playwright-driver.js';
-import type { IPlatformDriver, ScreenCapture } from '../platform/types.js';
+import type {
+  AccessibilityTree,
+  IPlatformDriver,
+  ScreenCapture,
+} from '../platform/types.js';
 import {
   toolRegistry,
   getToolCategory,
@@ -93,10 +97,8 @@ export type ServerInstance = {
   stop(): Promise<void>;
 };
 
-type ObservedTree = {
+type ObservedTree = AccessibilityTree & {
   testIds: TestIdItem[];
-  nodes: A11yNodeTrimmed[];
-  refMap: Map<string, string>;
   animationsSettled?: boolean;
 };
 
@@ -585,7 +587,13 @@ export function createServer(config: ServerConfig): ServerInstance {
     }
     signal.throwIfAborted();
     const testIds = await screen.getTestIds(OBSERVATION_TESTID_LIMIT);
-    return { testIds, nodes: screen.nodes, refMap: screen.refMap };
+    const { nodes, refMap, warnings } = screen;
+    return {
+      testIds,
+      nodes,
+      refMap,
+      ...(warnings === undefined ? {} : { warnings }),
+    };
   }
 
   /**
@@ -681,10 +689,13 @@ export function createServer(config: ServerConfig): ServerInstance {
     signal.throwIfAborted();
 
     refs.set(tree.refMap, 'observation');
-    const observation = createDefaultObservation(tree.testIds, tree.nodes);
-    return tree.animationsSettled === undefined
-      ? observation
-      : { ...observation, animationsSettled: tree.animationsSettled };
+    return {
+      ...(tree.warnings === undefined ? {} : { warnings: tree.warnings }),
+      ...createDefaultObservation(tree.testIds, tree.nodes),
+      ...(tree.animationsSettled === undefined
+        ? {}
+        : { animationsSettled: tree.animationsSettled }),
+    };
   }
 
   /**

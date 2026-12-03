@@ -1147,29 +1147,59 @@ describe('MobilePlatformDriver', () => {
       expect(refMap.get('e2')).toBe('label:Email|type:TextField');
     });
 
-    it('reads a snapshot that has device-mcp warnings and does not report them', async () => {
+    it('adds what to do to a truncated-tree warning, in the tree and the capture', async () => {
       const backend = createMockBackend({
         snapshot: vi.fn().mockResolvedValue({
           platform: 'ios',
           hierarchy: [makeElement({ label: 'Submit', identifier: 'submit' })],
           raw: '[]',
           timestamp: Date.now(),
-          warnings: ['ax-tree-truncated(backend=axbridge,depth=60,nodes=900)'],
+          warnings: [
+            'ax-tree-truncated(backend=axbridge-exclusive,depth=51,nodes=166)',
+            'future-code(x=1)',
+          ],
         }),
+      });
+      const driver = new MobilePlatformDriver(backend);
+      const expected = [
+        'ax-tree-truncated(backend=axbridge-exclusive,depth=51,nodes=166): the tree hit the device read limit, so elements on screen can be missing from a11y and testIds. See them with `mm screenshot`; tap one with `mm tap-coordinates <x> <y>` (same units as `bounds`).',
+        'future-code(x=1)',
+      ];
+
+      const capture = await driver.captureScreen();
+      const tree = await driver.getAccessibilityTree();
+
+      expect(capture.warnings).toStrictEqual(expected);
+      expect(capture.nodes.map(({ testId }) => testId)).toStrictEqual([
+        'submit',
+      ]);
+      expect(tree.warnings).toStrictEqual(expected);
+    });
+
+    it('has no warnings key when the snapshot has no warnings', async () => {
+      const snapshot = {
+        platform: 'ios',
+        hierarchy: [makeElement({ label: 'Submit', identifier: 'submit' })],
+        raw: '[]',
+        timestamp: Date.now(),
+      };
+      const backend = createMockBackend({
+        snapshot: vi
+          .fn()
+          .mockResolvedValueOnce(snapshot)
+          .mockResolvedValueOnce({ ...snapshot, warnings: [] }),
       });
       const driver = new MobilePlatformDriver(backend);
 
       const capture = await driver.captureScreen();
+      const tree = await driver.getAccessibilityTree();
 
       expect(Object.keys(capture).sort()).toStrictEqual([
         'getTestIds',
         'nodes',
         'refMap',
       ]);
-      expect(capture.nodes.map(({ testId }) => testId)).toStrictEqual([
-        'submit',
-      ]);
-      expect(await capture.getTestIds()).toHaveLength(1);
+      expect(Object.keys(tree).sort()).toStrictEqual(['nodes', 'refMap']);
     });
 
     it('omits bounds for elements with zero-size frames', async () => {

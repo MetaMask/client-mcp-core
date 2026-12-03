@@ -18,6 +18,7 @@ import {
 } from './mobile-hierarchy.js';
 import type { Viewport } from './mobile-hierarchy.js';
 import type {
+  AccessibilityTree,
   IPlatformDriver,
   HermesDefaults,
   TargetType,
@@ -508,9 +509,12 @@ export class MobilePlatformDriver implements IPlatformDriver {
    */
   async getAccessibilityTree(
     _rootSelector?: string,
-  ): Promise<{ nodes: A11yNodeTrimmed[]; refMap: Map<string, string> }> {
-    const { hierarchy } = await this.#snapshotApp();
-    return normalizeSnapshot(hierarchy, this.#backend.platform);
+  ): Promise<AccessibilityTree> {
+    const { hierarchy, warnings } = await this.#snapshotApp();
+    return {
+      ...normalizeSnapshot(hierarchy, this.#backend.platform),
+      ...(warnings === undefined ? {} : { warnings }),
+    };
   }
 
   /**
@@ -532,9 +536,10 @@ export class MobilePlatformDriver implements IPlatformDriver {
    * @returns The nodes, refMap and a test ID reader for the same snapshot.
    */
   async captureScreen(): Promise<ScreenCapture> {
-    const { hierarchy, viewport } = await this.#snapshotApp();
+    const { hierarchy, viewport, warnings } = await this.#snapshotApp();
     return {
       ...normalizeSnapshot(hierarchy, this.#backend.platform),
+      ...(warnings === undefined ? {} : { warnings }),
       getTestIds: async (limit?: number) =>
         this.#testIdsOf(hierarchy, viewport, limit),
     };
@@ -545,11 +550,13 @@ export class MobilePlatformDriver implements IPlatformDriver {
    * elements that are not part of the app (see `filterAppHierarchy`), so the
    * tree, the refs and the test IDs all use the same filtered hierarchy.
    *
-   * @returns The filtered hierarchy and the viewport of the snapshot.
+   * @returns The filtered hierarchy, the viewport and the warnings of the
+   * snapshot.
    */
   async #snapshotApp(): Promise<{
     hierarchy: UIElement[];
     viewport: Viewport | undefined;
+    warnings: string[] | undefined;
   }> {
     const snapshot = await this.#backend.snapshot();
     const { platform } = this.#backend;
@@ -559,6 +566,9 @@ export class MobilePlatformDriver implements IPlatformDriver {
         excludeDevOverlay: this.#excludeDevOverlay,
       }),
       viewport: viewportFromHierarchy(snapshot.hierarchy, platform),
+      warnings: snapshot.warnings?.length
+        ? snapshot.warnings.map(withAdvice)
+        : undefined,
     };
   }
 
@@ -1279,6 +1289,21 @@ type BoundsRef = {
   /** Ambiguous nodes only: how many kept nodes the query finds. */
   matches?: number;
 };
+
+/** What to do about a device-mcp snapshot warning, by its code. */
+const WARNING_ADVICE: Record<string, string> = {
+  'ax-tree-truncated':
+    'the tree hit the device read limit, so elements on screen can be missing from a11y and testIds. See them with `mm screenshot`; tap one with `mm tap-coordinates <x> <y>` (same units as `bounds`).',
+};
+
+/**
+ * @param warning - A device-mcp warning: a code, then optional `(details)`.
+ * @returns The warning, followed by what to do when the code is known.
+ */
+function withAdvice(warning: string): string {
+  const advice = WARNING_ADVICE[warning.split('(', 1)[0] ?? ''];
+  return advice ? `${warning}: ${advice}` : warning;
+}
 
 const BOUNDS_REF_PREFIX = 'bounds:';
 
