@@ -1,4 +1,4 @@
-import { TargetObscuredError } from '@metamask/device-mcp';
+import { findElement, TargetObscuredError } from '@metamask/device-mcp';
 import type { DeviceBackend, UIElement } from '@metamask/device-mcp';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
@@ -664,11 +664,11 @@ describe('MobilePlatformDriver', () => {
       const result = await driver.click('a11yRef', 'e1', refMap, 5000);
 
       expect(backend.waitForElement).toHaveBeenCalledWith(
-        { identifier: 'submit-btn' },
+        { identifier: 'submit-btn', exact: true },
         5000,
       );
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { identifier: 'submit-btn' },
+        { identifier: 'submit-btn', exact: true },
         { element: makeElement() },
       );
       expect(result).toStrictEqual({
@@ -721,7 +721,7 @@ describe('MobilePlatformDriver', () => {
       await driver.click('a11yRef', 'e1', refMap, 5000);
 
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { identifier: 'bare-id' },
+        { identifier: 'bare-id', exact: true },
         { element: makeElement() },
       );
     });
@@ -734,7 +734,7 @@ describe('MobilePlatformDriver', () => {
       await driver.click('a11yRef', 'e1', refMap, 5000);
 
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { identifier: 'custom:some-value' },
+        { identifier: 'custom:some-value', exact: true },
         { element: makeElement() },
       );
     });
@@ -758,7 +758,7 @@ describe('MobilePlatformDriver', () => {
       await driver.click('a11yRef', 'e1', refMap, 5000);
 
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { label: 'OK', type: 'Button' },
+        { label: 'OK', type: 'Button', exact: true },
         { element: makeElement() },
       );
     });
@@ -773,13 +773,13 @@ describe('MobilePlatformDriver', () => {
 
       await driver.click('a11yRef', 'e1', refMap, 5000);
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { label: 'OK', type: 'Button' },
+        { label: 'OK', type: 'Button', exact: true },
         { element: makeElement() },
       );
 
       await driver.click('a11yRef', 'e2', refMap, 5000);
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { label: 'OK', type: 'StaticText' },
+        { label: 'OK', type: 'StaticText', exact: true },
         { element: makeElement() },
       );
     });
@@ -792,7 +792,7 @@ describe('MobilePlatformDriver', () => {
       await driver.click('a11yRef', 'e1', refMap, 5000);
 
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { text: '0.5 ETH', type: 'StaticText' },
+        { text: '0.5 ETH', type: 'StaticText', exact: true },
         { element: makeElement() },
       );
     });
@@ -805,7 +805,7 @@ describe('MobilePlatformDriver', () => {
       await driver.click('a11yRef', 'e1', refMap, 5000);
 
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { label: 'OK' },
+        { label: 'OK', exact: true },
         { element: makeElement() },
       );
     });
@@ -818,7 +818,7 @@ describe('MobilePlatformDriver', () => {
       await driver.click('a11yRef', 'e1', refMap, 5000);
 
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { identifier: 'custom:something', type: 'Button' },
+        { identifier: 'custom:something', type: 'Button', exact: true },
         { element: makeElement() },
       );
     });
@@ -831,7 +831,7 @@ describe('MobilePlatformDriver', () => {
       await driver.click('a11yRef', 'e1', refMap, 5000);
 
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { identifier: 'submit-btn' },
+        { identifier: 'submit-btn', exact: true },
         { element: makeElement() },
       );
     });
@@ -844,7 +844,7 @@ describe('MobilePlatformDriver', () => {
       await driver.click('a11yRef', 'e1', refMap, 5000);
 
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { identifier: 'rawvalue' },
+        { identifier: 'rawvalue', exact: true },
         { element: makeElement() },
       );
     });
@@ -857,7 +857,7 @@ describe('MobilePlatformDriver', () => {
       await driver.click('a11yRef', 'e1', refMap, 5000);
 
       expect(backend.tapElement).toHaveBeenCalledWith(
-        { label: 'OK', type: 'Button' },
+        { label: 'OK', type: 'Button', exact: true },
         { element: makeElement() },
       );
     });
@@ -1038,9 +1038,69 @@ describe('MobilePlatformDriver', () => {
       await driver.waitForElement('a11yRef', 'e5', refMap, 10000);
 
       expect(backend.waitForElement).toHaveBeenCalledWith(
-        { label: 'Settings' },
+        { label: 'Settings', exact: true },
         10000,
       );
+    });
+
+    it('finds a test ID or ref only by its exact identity', async () => {
+      // device-mcp's own lookup, on wallet home without the breakdown
+      // container, as in a partial iOS accessibility tree.
+      const hierarchy = [
+        makeElement({
+          identifier: 'homepage-balance-breakdown-hero',
+          label: '$1.00, Today',
+        }),
+        makeElement({ type: 'StaticText', label: 'Send feedback' }),
+        makeElement({ type: 'StaticText', value: '$2.43' }),
+      ];
+      const backend = createMockBackend({
+        waitForElement: vi.fn(async (query) => {
+          const found = findElement(hierarchy, query);
+          if (!found) {
+            throw new Error(
+              `Timed out waiting for element: ${JSON.stringify(query)}`,
+            );
+          }
+          return found;
+        }),
+      });
+      const driver = new MobilePlatformDriver(backend);
+      const refMap = new Map([
+        ['e1', 'label:Send|type:StaticText'],
+        ['e2', 'value:2.4|type:StaticText'],
+      ]);
+
+      await expect(
+        driver.waitForElement(
+          'testId',
+          'homepage-balance-breakdown',
+          refMap,
+          1000,
+        ),
+      ).rejects.toThrowError('Timed out waiting for element');
+      await expect(
+        driver.waitForElement(
+          'testId',
+          'HOMEPAGE-BALANCE-BREAKDOWN-HERO',
+          refMap,
+          1000,
+        ),
+      ).rejects.toThrowError('Timed out waiting for element');
+      await expect(
+        driver.waitForElement('a11yRef', 'e1', refMap, 1000),
+      ).rejects.toThrowError('Timed out waiting for element');
+      await expect(
+        driver.waitForElement('a11yRef', 'e2', refMap, 1000),
+      ).rejects.toThrowError('Timed out waiting for element');
+      expect(
+        await driver.waitForElement(
+          'testId',
+          'homepage-balance-breakdown-hero',
+          refMap,
+          1000,
+        ),
+      ).toBeUndefined();
     });
 
     it('throws when within scope is provided', async () => {
@@ -1064,11 +1124,12 @@ describe('MobilePlatformDriver', () => {
       const result = await driver.getText('a11yRef', 'e3', refMap, 5000);
 
       expect(backend.waitForElement).toHaveBeenCalledWith(
-        { identifier: 'balance-label' },
+        { identifier: 'balance-label', exact: true },
         5000,
       );
       expect(backend.getElementText).toHaveBeenCalledWith({
         identifier: 'balance-label',
+        exact: true,
       });
       expect(result).toStrictEqual({
         text: 'Hello World',
@@ -1086,6 +1147,7 @@ describe('MobilePlatformDriver', () => {
 
       expect(backend.getElementText).toHaveBeenCalledWith({
         text: '0.5 ETH',
+        exact: true,
       });
     });
 
@@ -1397,7 +1459,7 @@ describe('MobilePlatformDriver', () => {
         expect([...refMap]).toStrictEqual([['e1', 'identifier:send']]);
         await driver.click('a11yRef', 'e1', refMap, 1000);
         expect(backend.tapElement).toHaveBeenCalledWith(
-          { identifier: 'send' },
+          { identifier: 'send', exact: true },
           { element: makeElement() },
         );
         await expect(
@@ -2094,8 +2156,8 @@ describe('MobilePlatformDriver', () => {
       await driver.scrollToElement('a11yRef', 'e1', refMap, 'up', 5);
 
       expect(vi.mocked(backend.scrollToElement).mock.calls).toStrictEqual([
-        [{ identifier: 'footer' }, 'up', 5],
-        [{ identifier: 'footer' }, 'down', 5],
+        [{ identifier: 'footer', exact: true }, 'up', 5],
+        [{ identifier: 'footer', exact: true }, 'down', 5],
       ]);
     });
 
