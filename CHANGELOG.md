@@ -9,13 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.16.1]
 
-### Uncategorized
+### Changed
+
+- chore: bump @metamask/device-mcp to ^0.10.0 ([#134](https://github.com/MetaMask/client-mcp-core/pull/134))
+
+### Fixed
 
 - fix: stamp browser refs and read the new route after a navigation ([#131](https://github.com/MetaMask/client-mcp-core/pull/131))
 - fix: wait up to --timeout for a missing screenshot selector ([#139](https://github.com/MetaMask/client-mcp-core/pull/139))
 - docs: fix the chart iframe examples in SKILL.md ([#138](https://github.com/MetaMask/client-mcp-core/pull/138))
 - fix: print help for mm <command> --help instead of running the command ([#137](https://github.com/MetaMask/client-mcp-core/pull/137))
-- chore: bump @metamask/device-mcp to ^0.10.0 ([#134](https://github.com/MetaMask/client-mcp-core/pull/134))
 
 ## [0.16.0]
 
