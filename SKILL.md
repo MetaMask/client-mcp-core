@@ -773,9 +773,9 @@ mm hermes-targets
 mm hermes-targets --all
 ```
 
-### Session events (browser only)
+### Session events
 
-From `mm launch` on, the daemon records events from every page, the Extension's background service worker, the MV3 offscreen document and its snaps iframes into one buffer per session. `mm logs` and `mm network` read it. All kinds share one cursor (`seq`), so one `mark` covers both. Traffic during `mm launch` itself (for example self-onboarding) is not recorded. Mobile sessions return `MM_TOOL_NOT_SUPPORTED_ON_PLATFORM`.
+From `mm launch` on, the daemon records events from every page, the Extension's background service worker, the MV3 offscreen document and its snaps iframes into one buffer per session. `mm logs` and `mm network` read it. All kinds share one cursor (`seq`), so one `mark` covers both. Traffic during `mm launch` itself (for example self-onboarding) is not recorded. On mobile, `mm events` and `mm logs` read the console of the app's Hermes runtime (see [`mm logs` on mobile](#mm-logs-on-mobile)); `mm network` returns `MM_TOOL_NOT_SUPPORTED_ON_PLATFORM`.
 
 #### `mm events mark`
 
@@ -785,7 +785,7 @@ Returns `{ cursor, summary }`. Take it at the start of a flow.
 
 Empties the buffer (one kind or all). The cursor keeps counting, so older cursors stay valid.
 
-`summary` is `{ startedAt, seq, counts: { console, network }, dropped: { console, network }, captureErrors, lastCaptureError? }`. `startedAt` (epoch ms) changes when the session is relaunched; `seq` then starts at 1 again. Every appended record and every settled network request (a request that ended) takes the next `seq`, so `seq` can skip values. The buffer keeps the newest 1000 console and 2000 network records; older ones are dropped and counted. `captureErrors` counts the times the session could not listen to a page or the service worker (for example a target that did not answer within 5 s, or a domain that could not be enabled); `lastCaptureError` is the newest one, redacted. When it grows during a flow, events of that target can be missing. A call that starts the recording waits at most 5 s for a target that does not answer.
+`summary` is `{ startedAt, seq, counts: { console, network }, dropped: { console, network }, captureErrors, lastCaptureError? }`. `startedAt` (epoch ms) changes when the session is relaunched; `seq` then starts at 1 again. Every appended record and every settled network request (a request that ended) takes the next `seq`, so `seq` can skip values. The buffer keeps the newest 1000 console and 2000 network records; older ones are dropped and counted. `captureErrors` counts the times the session could not listen to a page or the service worker (for example a target that did not answer within 5 s, or a domain that could not be enabled); `lastCaptureError` is the newest one, redacted. On mobile it also counts a lost Hermes connection and an uncaught-error wrapper that could not be installed within 60 s of a reload. When it grows during a flow, events of that target can be missing. A call that starts the recording waits at most 5 s for a target that does not answer.
 
 #### `mm logs [--cursor <n> | --since <iso|epoch-ms>] [--limit <n>] [--grep <regex>]`
 
@@ -806,9 +806,30 @@ Console errors and uncaught exceptions of every page, the Extension service work
 }
 ```
 
-`target.kind` is `page`, `sw`, `offscreen` (the MV3 offscreen document) or `iframe` (a snaps iframe of the offscreen document; its `url` is empty until the iframe loads). Uncaught exceptions have `"uncaught": true`. `text` (console arguments, error messages and stacks, uncaught exceptions) is cut at 2000 characters and redacted only for URLs, JWTs, `Bearer` values and sensitive property names in object previews (`privateKey`, `mnemonic`, `password`, …); a secret in free text, such as `new Error('… password hunter2')`, is not detected. `t` is the CDP time of the message (epoch ms).
+`target.kind` is `page`, `sw`, `offscreen` (the MV3 offscreen document), `iframe` (a snaps iframe of the offscreen document; its `url` is empty until the iframe loads) or `hermes` (mobile). Uncaught exceptions have `"uncaught": true`. `text` (console arguments, error messages and stacks, uncaught exceptions) is cut at 2000 characters and redacted only for URLs, JWTs, `Bearer` values and sensitive property names in object previews (`privateKey`, `mnemonic`, `password`, …); a secret in free text, such as `new Error('… password hunter2')`, is not detected. `t` is the CDP time of the message (epoch ms).
 
 Only `error` (including `console.assert` and uncaught exceptions) is recorded by default. `mm logs configure --levels error,warning` records more levels from then on, for this session (`warn` is accepted as `warning`). Non-error objects and arrays are rendered from their CDP preview (`{message: 'User rejected', chainId: 1}`, `[1, 2]`); a named property of an array prints as `name: value`, and a sensitive property name prints `[REDACTED]`. A leading format string fills `%s`, `%d`, `%i`, `%f`, `%o`, `%O`, `%c` from its arguments. `mm logs configure` accepts only `--levels <list>`: any other flag or a second `--levels` is a usage error.
+
+#### `mm logs` on mobile
+
+On iOS and Android, `mm logs` records the `console.*` calls of the app's Hermes JS runtime (dev builds with Metro), through the session's Hermes connection, from `mm launch` on. The output shape, levels, limits, `--grep` and redaction are the same as on the browser. Records have `target: { kind: "hermes", id: <Metro target id>, url: "" }`.
+
+```json
+{
+  "seq": 45,
+  "t": 1796304265075,
+  "target": { "kind": "hermes", "id": "9d2d6b8a…-1", "url": "" },
+  "level": "error",
+  "text": "Error: mm-p2-29 uncaught\n    at anonymous (:1:178)",
+  "uncaught": true,
+  "fatal": true
+}
+```
+
+- **Uncaught errors:** the daemon wraps the app's `ErrorUtils` global handler. The wrapper only reports the error to the daemon and then calls the app's handler unchanged, so the red box / LogBox and the app's error handling still happen. The record of an uncaught error has `"uncaught": true`, and `"fatal": true` when React Native reported it as fatal (the full-screen "Uncaught Error" LogBox in dev). An uncaught error is one record, not two (React Native also logs it with `console.error`). A dev LogBox can be closed with its **Dismiss** button; `mm logs` does not close it.
+- **Reloads:** a JS reload (Metro reload, `DevSettings.reload()`) keeps recording. The daemon installs the wrapper again when the new bundle has run (about 4 s after the reload on Android, about 14 s on iOS dev builds). Until then, an uncaught error is still recorded from its `console.error`, without `uncaught`. A reload adds no record and no field. When Metro drops the connection, the daemon reconnects and counts it in `summary.captureErrors`; messages sent while it was down are missing.
+- **Not captured:** native crashes and native logs (use `mm device-logs`); console messages from before the session connected (Hermes sends them again on connect, and they are dropped); messages sent while the connection was down; release builds (no Metro, no Hermes inspector). Levels other than `error` are recorded only after `mm logs configure --levels`, as on the browser.
+- The session keeps `Runtime` enabled on its Hermes connection: `mm cdp Runtime.enable` succeeds without sending anything, and `mm cdp Runtime.disable` is refused with `MM_CDP_BLOCKED`. `t` is the app's console time (epoch ms), or the daemon time for an uncaught error the console did not log.
 
 #### `mm network [--cursor <n> | --since <iso|epoch-ms>] [--limit <n>] [--url <glob|text>] [--errors] [--settled]`
 

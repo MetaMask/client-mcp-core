@@ -1,4 +1,3 @@
-import type { BrowserContext } from '@playwright/test';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -78,7 +77,7 @@ async function startSource(): Promise<{
       return { unsubscribe: vi.fn() };
     }),
   } as unknown as CdpManager;
-  const events = new SessionEvents({} as BrowserContext, []);
+  const events = new SessionEvents(() => manager, []);
   await new ConsoleSource().start(manager, events);
   const subscribed = options as CdpSubscribeOptions;
   return {
@@ -649,7 +648,7 @@ describe('ConsoleSource', () => {
     });
     // Filtered out, but its replay key is remembered.
     emit(warning);
-    events.config = { consoleLevels: ['error', 'warning'] };
+    events.config = { consoleLevels: ['error', 'warning'], rpcErrors: false };
     // The same message again is a replay: not recorded.
     emit(warning);
     emit(

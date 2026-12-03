@@ -2,10 +2,13 @@ import type { BrowserContext } from '@playwright/test';
 
 import { ConsoleSource, DEFAULT_CONSOLE_LEVELS } from './console-source.js';
 import { EventBuffer } from './event-buffer.js';
+import { HermesConsoleSource } from './hermes-console-source.js';
 import { NetworkSource } from './network-source.js';
 import { redactText, truncateText } from './redact.js';
 import type { CdpManager, CdpSubscription } from '../platform/cdp-manager.js';
 import { getCdpManager } from '../platform/cdp-manager.js';
+import type { HermesEventClient, IPlatformDriver } from '../platform/types.js';
+import type { ISessionManager } from '../server/session-manager.js';
 import type { EventConfig, NetworkStats } from '../tools/types/events.js';
 import { debugWarn, extractErrorMessage } from '../utils';
 
@@ -20,27 +23,29 @@ export const SESSION_EVENTS_START_WAIT_MS = 5_000;
 const MAX_CAPTURE_ERROR_LENGTH = 300;
 
 /**
- * A producer of event records: it listens to CDP events of every page and
- * the Extension service worker and writes records into the session buffer.
+ * A producer of event records: it listens to CDP events of the session's
+ * connection (the CDP manager of a browser session, the Hermes client of a
+ * mobile session) and writes records into the session buffer.
  */
-export type SessionEventSource = {
+export type SessionEventSource<Connection = CdpManager> = {
   /**
-   * Starts listening. Called once per CDP manager of the session.
+   * Starts listening. Called once per connection of the session.
    *
-   * @param manager - The session's CDP manager.
-   * @param events - The session's events: its buffer and browser context.
+   * @param connection - The session's connection.
+   * @param events - The session's events.
    * @returns The subscription to end when the session stops.
    */
-  start(manager: CdpManager, events: SessionEvents): Promise<CdpSubscription>;
+  start(
+    connection: Connection,
+    events: SessionEvents<Connection>,
+  ): Promise<CdpSubscription>;
 };
 
 /**
- * The event buffer and event sources of one browser session.
+ * The event buffer and event sources of one session.
  */
-export class SessionEvents {
+export class SessionEvents<Connection = CdpManager> {
   readonly buffer = new EventBuffer();
-
-  readonly context: BrowserContext;
 
   /** What the sources record. Sources read it for each event. */
   config: EventConfig = {
@@ -55,20 +60,28 @@ export class SessionEvents {
     rpcErrorsSkipped: 0,
   };
 
-  readonly #sources: SessionEventSource[];
+  readonly #connect: () => Connection | Promise<Connection>;
 
-  #manager: CdpManager | undefined;
+  readonly #sources: SessionEventSource<Connection>[];
+
+  #connection: Connection | undefined;
 
   #starting: Promise<void> | undefined;
 
   #subscriptions: CdpSubscription[] = [];
 
+  /** Sources of the current connection that have not started. */
+  #failed: SessionEventSource<Connection>[] = [];
+
   /**
-   * @param context - The browser context of the session.
+   * @param connect - Returns the session's current connection.
    * @param sources - The sources that fill the buffer.
    */
-  constructor(context: BrowserContext, sources: SessionEventSource[]) {
-    this.context = context;
+  constructor(
+    connect: () => Connection | Promise<Connection>,
+    sources: SessionEventSource<Connection>[],
+  ) {
+    this.#connect = connect;
     this.#sources = sources;
   }
 
@@ -95,9 +108,10 @@ export class SessionEvents {
   };
 
   /**
-   * Starts every source, once per CDP manager. Safe to call often: a call
-   * while the sources run does nothing. When the context's CDP manager was
-   * replaced (disposed and created again), the sources start on the new one.
+   * Starts every source, once per connection. Safe to call often: a call
+   * while the sources run does nothing. When the connection was replaced (a
+   * CDP manager disposed and created again, a new Hermes client), the
+   * sources start on the new one.
    * Failures are recorded (see {@link reportError}), never thrown: events
    * are best-effort.
    *
@@ -116,39 +130,64 @@ export class SessionEvents {
   }
 
   /**
-   * Starts every source once per CDP manager, or returns the start in
-   * progress.
+   * Starts every source once per connection, or returns the start in
+   * progress. A source that failed to start is started again by the next
+   * call.
    *
    * @returns Settles when the sources started. Never rejects.
    */
   async #start(): Promise<void> {
-    const manager = getCdpManager(this.context);
-    if (manager === this.#manager) {
-      await this.#starting;
+    let connection: Connection;
+    try {
+      connection = await this.#connect();
+    } catch (error) {
+      this.reportError(error);
       return;
     }
-    this.#manager = manager;
+    if (connection === this.#connection) {
+      const current = this.#starting;
+      await current;
+      if (this.#starting !== current) {
+        await this.#starting;
+        return;
+      }
+      if (this.#failed.length === 0 || this.#connection !== connection) {
+        return;
+      }
+    } else {
+      this.#connection = connection;
+      this.#failed = this.#sources;
+    }
     const previous = this.#subscriptions;
-    this.#subscriptions = [];
+    const sources = this.#failed;
+    const restart = sources === this.#sources;
+    this.#failed = [];
+    if (restart) {
+      this.#subscriptions = [];
+    }
     const starting = (async (): Promise<void> => {
-      await Promise.all(
-        previous.map(async (subscription) =>
-          subscription.unsubscribe().catch(() => undefined),
-        ),
-      );
+      if (restart) {
+        await Promise.all(
+          previous.map(async (subscription) =>
+            subscription.unsubscribe().catch(() => undefined),
+          ),
+        );
+      }
       const results = await Promise.allSettled(
-        this.#sources.map(async (source) => source.start(manager, this)),
+        sources.map(async (source) => source.start(connection, this)),
       );
-      const started = results.flatMap((result) => {
+      const failed: SessionEventSource<Connection>[] = [];
+      const started = results.flatMap((result, index) => {
         if (result.status === 'fulfilled') {
           return [result.value];
         }
+        failed.push(sources[index]);
         this.reportError(result.reason);
         return [];
       });
-      if (this.#manager !== manager) {
-        // The CDP manager was replaced while the sources started: these
-        // subscriptions belong to the old manager, not to this session.
+      if (this.#connection !== connection) {
+        // The connection was replaced while the sources started: these
+        // subscriptions belong to the old one, not to this session.
         await Promise.all(
           started.map(async (subscription) =>
             subscription.unsubscribe().catch(() => undefined),
@@ -156,23 +195,20 @@ export class SessionEvents {
         );
         return;
       }
-      this.#subscriptions = started;
+      this.#subscriptions.push(...started);
+      this.#failed.push(...failed);
     })();
     this.#starting = starting;
     await starting;
   }
 }
 
-/**
- * Creates the sources of a new session.
- *
- * @returns The sources.
- */
-function createSources(): SessionEventSource[] {
-  return [new ConsoleSource(), new NetworkSource()];
-}
-
 const sessions = new WeakMap<BrowserContext, SessionEvents>();
+
+const mobileSessions = new WeakMap<
+  IPlatformDriver,
+  SessionEvents<HermesEventClient>
+>();
 
 /**
  * Returns the events of a browser session, creating them (and a new buffer
@@ -185,8 +221,46 @@ const sessions = new WeakMap<BrowserContext, SessionEvents>();
 export function getSessionEvents(context: BrowserContext): SessionEvents {
   let events = sessions.get(context);
   if (!events) {
-    events = new SessionEvents(context, createSources());
+    events = new SessionEvents(
+      () => getCdpManager(context),
+      [new ConsoleSource(), new NetworkSource()],
+    );
     sessions.set(context, events);
+  }
+  return events;
+}
+
+/**
+ * Returns the events of the active session: those of its mobile driver (the
+ * app's Hermes runtime) on iOS and Android, else those of its browser
+ * context. A relaunched session has a new driver or browser context, so it
+ * gets a new buffer.
+ *
+ * @param sessionManager - The session manager.
+ * @returns The session's events.
+ */
+export function getActiveSessionEvents(
+  sessionManager: ISessionManager,
+): SessionEvents<CdpManager> | SessionEvents<HermesEventClient> {
+  const driver = sessionManager.getPlatformDriver?.();
+  if (driver === undefined || driver.getPlatform() === 'browser') {
+    return getSessionEvents(sessionManager.getContext());
+  }
+  let events = mobileSessions.get(driver);
+  if (!events) {
+    events = new SessionEvents<HermesEventClient>(async () => {
+      const client = await driver.getHermesEventClient?.();
+      if (client === undefined) {
+        throw new Error('No Hermes client for the session target');
+      }
+      // Reconnects a client whose reconnect loop gave up; the source
+      // enables again on its `contextCreated` (`reconnect`).
+      client
+        .connect({ timeoutMs: SESSION_EVENTS_START_WAIT_MS })
+        .catch(() => undefined);
+      return client;
+    }, [new HermesConsoleSource()]);
+    mobileSessions.set(driver, events);
   }
   return events;
 }

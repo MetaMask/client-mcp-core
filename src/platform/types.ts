@@ -1,3 +1,5 @@
+import type { HermesClient } from '@metamask/device-mcp';
+
 import type {
   ScreenshotResult,
   ExtensionState,
@@ -134,6 +136,12 @@ export type HermesDefaults = {
   /** Hermes app bundle identifier of the session. */
   appId?: string;
 };
+
+/** The part of the session's persistent Hermes client that event sources use. */
+export type HermesEventClient = Pick<
+  HermesClient,
+  'connect' | 'send' | 'on' | 'off'
+>;
 
 export type IPlatformDriver = {
   /** Release resources owned by this driver. Idempotent; does not shut down the device. */
@@ -317,6 +325,12 @@ export type IPlatformDriver = {
    * passing them again. Browser drivers do not implement it.
    */
   setHermesDefaults?(defaults: HermesDefaults): void;
+
+  /**
+   * Mobile: the session's persistent Hermes client, for the session event
+   * sources (`mm logs`). Undefined when the client cannot be created.
+   */
+  getHermesEventClient?(): Promise<HermesEventClient | undefined>;
 
   generateLocators?(): Promise<ElementLocatorInfo[]>;
 };

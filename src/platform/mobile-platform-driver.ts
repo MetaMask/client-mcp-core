@@ -20,6 +20,7 @@ import type { Viewport } from './mobile-hierarchy.js';
 import type {
   IPlatformDriver,
   HermesDefaults,
+  HermesEventClient,
   TargetType,
   ClickActionResult,
   ClickOptions,
@@ -131,6 +132,9 @@ export class MobilePlatformDriver implements IPlatformDriver {
   // lazily), so releasing it in dispose() must tolerate it being absent.
   #hermesClient: HermesClient | undefined;
 
+  // Set once the session event sources use the persistent client.
+  #runtimeHeld = false;
+
   // Session defaults kept from the launch (or the driver options). Undefined
   // leaves the choice to device-mcp: env `HERMES_METRO_PORT` /
   // `HERMES_APP_ID`, else the platform default.
@@ -232,8 +236,8 @@ export class MobilePlatformDriver implements IPlatformDriver {
    * Returns the persistent client of the session target, creating it on first
    * use. Returns undefined when the cached client was built for another
    * target: the caller then uses the one-shot path, so the client is never
-   * retargeted. The client is created without `trackContexts` and without
-   * listeners, so it never sends `Runtime.enable`.
+   * retargeted. The client is created without `trackContexts`: only the
+   * session event sources (`mm logs`) send `Runtime.enable` on it.
    *
    * @param runtime - The loaded device-mcp module.
    * @param session - This driver's Hermes session.
@@ -280,11 +284,33 @@ export class MobilePlatformDriver implements IPlatformDriver {
   }
 
   /**
+   * Returns the persistent client of the session target for the session
+   * event sources (`mm logs`), which hold `Runtime` enabled on it. From then
+   * on, `cdp` answers `Runtime.enable` without sending it and refuses
+   * `Runtime.disable` on that client.
+   *
+   * @returns The client, or undefined when the cached client is for another
+   * target.
+   */
+  async getHermesEventClient(): Promise<HermesEventClient | undefined> {
+    const runtime = await loadDeviceMcp();
+    const session = await this.#getHermesSession();
+    const client = this.#getHermesClient(
+      runtime,
+      session,
+      this.#resolveHermesTarget(session),
+    );
+    this.#runtimeHeld = client !== undefined;
+    return client;
+  }
+
+  /**
    * Closes the persistent client, if one was created. Idempotent.
    */
   #closeHermesClient(): void {
     const client = this.#hermesClient;
     this.#hermesClient = undefined;
+    this.#runtimeHeld = false;
     client?.close();
   }
 
@@ -896,6 +922,21 @@ export class MobilePlatformDriver implements IPlatformDriver {
     const client = usesSessionTarget
       ? this.#getHermesClient(runtime, session, sessionTarget)
       : undefined;
+    if (client && this.#runtimeHeld) {
+      // `Runtime.enable` again would replay old console messages as new.
+      if (input.method === 'Runtime.enable') {
+        return { ok: true, result: {} };
+      }
+      if (input.method === 'Runtime.disable') {
+        return {
+          ok: false,
+          code: ErrorCodes.MM_CDP_BLOCKED,
+          message:
+            'CDP method "Runtime.disable" is refused on the session Hermes ' +
+            'connection: it would stop the console events `mm logs` records.',
+        };
+      }
+    }
 
     const outcome = client
       ? await client.send(input.method, input.params, {

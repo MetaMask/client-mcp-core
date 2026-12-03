@@ -6,6 +6,7 @@ import { createMockSessionManager } from './test-utils/mock-factories.js';
 import { ErrorCodes } from './types/errors.js';
 import type { ConsoleRecord } from './types/events.js';
 import { getSessionEvents } from '../events/session-events.js';
+import type { IPlatformDriver } from '../platform/types.js';
 import type { ToolContext } from '../types/http.js';
 
 vi.mock('../platform/cdp-manager.js', () => ({
@@ -152,5 +153,60 @@ describe('logsTool', () => {
       result: { action: 'configure', config: { levels: ['error', 'warning'] } },
     });
     expect(events.config.consoleLevels).toStrictEqual(['error', 'warning']);
+  });
+});
+
+describe('logsTool on mobile', () => {
+  it('reads the Hermes console records of the mobile session', async () => {
+    const client = {
+      connect: vi.fn().mockResolvedValue({
+        ok: true,
+        target: { id: 'H1', logicalDeviceId: 'D', title: 'MetaMask' },
+      }),
+      send: vi.fn().mockResolvedValue({
+        ok: true,
+        result: { result: { value: 'installed' } },
+      }),
+      on: vi.fn(),
+      off: vi.fn(),
+    };
+    const sessionManager = createMockSessionManager({ hasActive: true });
+    const driver = {
+      getPlatform: () => 'ios',
+      getHermesEventClient: async () => client,
+    } as unknown as IPlatformDriver;
+    sessionManager.getPlatformDriver = (): IPlatformDriver => driver;
+    const context = { sessionManager } as unknown as ToolContext;
+
+    const marked = await logsTool({}, context);
+    const onConsole = client.on.mock.calls.find(
+      ([name]) => name === 'Runtime.consoleAPICalled',
+    )?.[1] as (event: { params: unknown }) => void;
+    onConsole({
+      params: {
+        type: 'error',
+        args: [{ type: 'string', value: 'mm-p2-29 probe' }],
+      },
+    });
+    const mark =
+      marked.ok && 'cursor' in marked.result ? marked.result.cursor : -1;
+    const result = await logsTool({ cursor: mark, grep: 'p2-29' }, context);
+
+    expect(result).toMatchObject({
+      ok: true,
+      result: {
+        records: [
+          {
+            target: { kind: 'hermes', id: 'H1', url: '' },
+            level: 'error',
+            text: 'mm-p2-29 probe',
+          },
+        ],
+        gap: false,
+        hasMore: false,
+        summary: { captureErrors: 0 },
+      },
+    });
+    expect(sessionManager.getContext).not.toHaveBeenCalled();
   });
 });

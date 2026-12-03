@@ -1,6 +1,6 @@
 import type { EventsInput, EventsResult } from './types';
 import { createToolSuccess, requireActiveSession } from './utils.js';
-import { getSessionEvents } from '../events/session-events.js';
+import { getActiveSessionEvents } from '../events/session-events.js';
 import type { ToolContext, ToolResponse } from '../types/http.js';
 
 /**
@@ -23,7 +23,7 @@ export async function eventsTool(
     return missingSession;
   }
 
-  const events = getSessionEvents(context.sessionManager.getContext());
+  const events = getActiveSessionEvents(context.sessionManager);
   await events.ensureStarted();
   const { buffer } = events;
 

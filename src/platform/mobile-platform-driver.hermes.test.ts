@@ -808,6 +808,55 @@ describe('MobilePlatformDriver persistent Hermes client', () => {
     expect(mocks.HermesClient).toHaveBeenCalledTimes(1);
   });
 
+  it('gives the session client to the event sources', async () => {
+    const driver = new MobilePlatformDriver(createBackend(), 'io.metamask', {
+      metroPort: 8085,
+    });
+
+    const client = await driver.getHermesEventClient();
+    await driver.cdp({ method: 'Runtime.evaluate', timeoutMs: 30_000 });
+
+    expect(client).toBe(clients[0]);
+    expect(mocks.HermesClient).toHaveBeenCalledTimes(1);
+    expect(clients[0].send).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Runtime enabled for the event sources on the session client', async () => {
+    const driver = new MobilePlatformDriver(createBackend(), 'io.metamask', {
+      metroPort: 8085,
+    });
+    expect(
+      await driver.cdp({ method: 'Runtime.enable', timeoutMs: 30_000 }),
+    ).toStrictEqual({ ok: true, result: { value: 2 } });
+    clients[0].send.mockClear();
+
+    await driver.getHermesEventClient();
+
+    expect(
+      await driver.cdp({ method: 'Runtime.enable', timeoutMs: 30_000 }),
+    ).toStrictEqual({ ok: true, result: {} });
+    expect(
+      await driver.cdp({ method: 'Runtime.disable', timeoutMs: 30_000 }),
+    ).toMatchObject({ ok: false, code: 'MM_CDP_BLOCKED' });
+    expect(clients[0].send).not.toHaveBeenCalled();
+
+    mocks.runHermesCdp.mockResolvedValue({ ok: true, result: {} });
+    await driver.cdp({
+      method: 'Runtime.disable',
+      timeoutMs: 30_000,
+      metroPort: 8087,
+    });
+    expect(mocks.runHermesCdp).toHaveBeenCalledTimes(1);
+
+    driver.setHermesDefaults({ metroPort: 8086 });
+    await driver.cdp({ method: 'Runtime.disable', timeoutMs: 30_000 });
+    expect(clients[1].send).toHaveBeenCalledWith(
+      'Runtime.disable',
+      undefined,
+      expect.anything(),
+    );
+  });
+
   it('closes the client on dispose', async () => {
     const disposeBackend = vi.fn().mockResolvedValue(undefined);
     const driver = new MobilePlatformDriver(
