@@ -1,4 +1,3 @@
-import type { RecordSourceTarget } from './read-options.js';
 import { toRecordTarget } from './read-options.js';
 import {
   isSensitiveQueryParam,
@@ -352,7 +351,7 @@ function formatLocation(frame: CallFrame | undefined): string | undefined {
  * @returns The record without its `seq`, and the CDP timestamp (epoch ms).
  */
 export function toConsoleRecord(
-  event: ConsoleEvent,
+  event: CdpEvent,
 ): { record: Omit<ConsoleRecord, 'seq'>; timestamp?: number } | undefined {
   const target = toRecordTarget(event.target);
   if (event.method === 'Runtime.consoleAPICalled') {
@@ -403,69 +402,16 @@ export function toConsoleRecord(
   return undefined;
 }
 
-/** A console event and the target it came from. */
-export type ConsoleEvent = Omit<CdpEvent, 'target'> & {
-  target: RecordSourceTarget;
-};
-
-/**
- * Appends console records to the session buffer, at the levels in the
- * session config, and drops replays: messages from before the source
- * started, and messages seen already (same target, time, level and text).
- */
-export class ConsoleRecorder {
-  readonly #remembered = new Set<string>();
-
-  /**
-   * Records one message when it is not a replay and its level is recorded.
-   * The replay key is remembered before the level filter, so widening the
-   * levels later does not record the replayed messages again.
-   *
-   * @param built - The record and its CDP timestamp, from
-   * {@link toConsoleRecord}.
-   * @param events - The session's events.
-   * @param startedAt - When the source started, epoch ms.
-   * @returns The stored record, or undefined when it was not recorded.
-   */
-  add(
-    built: ReturnType<typeof toConsoleRecord>,
-    events: Pick<SessionEvents, 'buffer' | 'config'>,
-    startedAt: number,
-  ): ConsoleRecord | undefined {
-    if (built === undefined) {
-      return undefined;
-    }
-    const { record, timestamp } = built;
-    if (timestamp !== undefined) {
-      if (timestamp < startedAt) {
-        return undefined;
-      }
-      const key = `${record.target.id}\u0000${timestamp}\u0000${record.level}\u0000${record.text}`;
-      if (this.#remembered.has(key)) {
-        return undefined;
-      }
-      this.#remembered.add(key);
-      if (this.#remembered.size > MAX_REMEMBERED_MESSAGES) {
-        const [oldest] = this.#remembered;
-        this.#remembered.delete(oldest);
-      }
-    }
-    if (!events.config.consoleLevels.includes(record.level)) {
-      return undefined;
-    }
-    return events.buffer.append<ConsoleRecord>('console', record);
-  }
-}
-
 /**
  * Records console messages and uncaught exceptions of every page and the
  * Extension service worker, at the levels in the session config.
  *
  * `Runtime.enable` replays the messages Chrome kept for a target. Replays
- * are dropped (see {@link ConsoleRecorder}).
+ * are dropped: messages from before the source started, and messages seen
+ * already (same target, time, level and text).
  */
 export class ConsoleSource implements SessionEventSource {
-  readonly #recorder = new ConsoleRecorder();
+  readonly #remembered = new Set<string>();
 
   /**
    * @param manager - The session's CDP manager.
@@ -479,9 +425,43 @@ export class ConsoleSource implements SessionEventSource {
     const startedAt = Date.now();
     return manager.subscribe({
       events: CONSOLE_EVENTS,
-      onEvent: (event) =>
-        this.#recorder.add(toConsoleRecord(event), events, startedAt),
+      onEvent: (event) => this.#onEvent(event, events, startedAt),
       onError: events.reportError,
     });
+  }
+
+  /**
+   * Records one event when it is not a replay and its level is recorded.
+   * The replay key is remembered before the level filter, so widening the
+   * levels later does not record the replayed messages again.
+   *
+   * @param event - The CDP event.
+   * @param events - The session's events.
+   * @param startedAt - When this source started, epoch ms.
+   */
+  #onEvent(event: CdpEvent, events: SessionEvents, startedAt: number): void {
+    const built = toConsoleRecord(event);
+    if (built === undefined) {
+      return;
+    }
+    const { record, timestamp } = built;
+    if (timestamp !== undefined) {
+      if (timestamp < startedAt) {
+        return;
+      }
+      const key = `${record.target.id}\u0000${timestamp}\u0000${record.level}\u0000${record.text}`;
+      if (this.#remembered.has(key)) {
+        return;
+      }
+      this.#remembered.add(key);
+      if (this.#remembered.size > MAX_REMEMBERED_MESSAGES) {
+        const [oldest] = this.#remembered;
+        this.#remembered.delete(oldest);
+      }
+    }
+    if (!events.config.consoleLevels.includes(record.level)) {
+      return;
+    }
+    events.buffer.append<ConsoleRecord>('console', record);
   }
 }

@@ -1,31 +1,22 @@
 import { randomBytes } from 'node:crypto';
 
-import type { ConsoleEvent } from './console-source.js';
-import { ConsoleRecorder, toConsoleRecord } from './console-source.js';
-import type { RecordSourceTarget } from './read-options.js';
-import { redactText } from './redact.js';
+import { toConsoleRecord } from './console-source.js';
+import { MAX_RECORDED_TEXT_LENGTH, redactText } from './redact.js';
 import type { SessionEventSource, SessionEvents } from './session-events.js';
-import type { CdpSubscription } from '../platform/cdp-manager.js';
+import type {
+  CdpEventTarget,
+  CdpSubscription,
+} from '../platform/cdp-manager.js';
 import type { HermesEventClient } from '../platform/types.js';
-import type { ConsoleRecord } from '../tools/types/events.js';
+import type {
+  ConsoleRecord,
+  EventRecordTarget,
+} from '../tools/types/events.js';
 
-/** Timeout of each CDP call of the source. */
 const HERMES_CALL_TIMEOUT_MS = 5_000;
-
-/** Pause between two attempts to install the uncaught-error hook. */
 const HOOK_RETRY_MS = 500;
-
-/**
- * How long the source tries to install the hook after a new JS context. The
- * app's bundle must have run first: about 4 s on Android and 14 s on iOS dev
- * builds.
- */
 const HOOK_INSTALL_TIMEOUT_MS = 60_000;
-
-/** How long an uncaught error and its console message are matched. */
 const UNCAUGHT_JOIN_MS = 5_000;
-
-/** Recent records and reports kept for the match. */
 const MAX_JOIN_ENTRIES = 20;
 
 /**
@@ -34,22 +25,24 @@ const MAX_JOIN_ENTRIES = 20;
  */
 const RELEASE_OBJECTS_EVERY = 200;
 
-/** Longest error text the hook sends. */
-const MAX_HOOK_TEXT_LENGTH = 8_000;
+const MAX_HOOK_TEXT_LENGTH = MAX_RECORDED_TEXT_LENGTH * 4;
+
+const PLACEHOLDER_TARGET: CdpEventTarget = {
+  kind: 'page',
+  targetId: '',
+  url: '',
+};
 
 /**
  * Builds the script that wraps the `ErrorUtils` global handler of the current
  * JS context. The wrapper sends `{ fatal, text }` of each error once to every
- * binding listed in `globalThis.__mmLogsHook`, then calls the previous
+ * binding listed in `globalThis.__mmLogsHookV1`, then calls the previous
  * handler with the same `this` and arguments and returns its result, so the
- * app's handling (red box, LogBox, crash) does not change. It reads nothing
- * else and changes no other app state. When the app replaced the wrapper, the
- * new handler is wrapped in turn.
+ * app's handling does not change. When the app replaced the wrapper, the new
+ * handler is wrapped in turn.
  *
  * @param bindingName - The binding of this session.
- * @returns The script. It evaluates to `installed`, `present` (the wrapper
- * is the global handler already; the binding is added) or `not-ready` (the
- * app's bundle has not run yet).
+ * @returns The script, evaluating to `installed`, `present` or `not-ready`.
  */
 export function hookScript(bindingName: string): string {
   return `(function () {
@@ -58,10 +51,10 @@ export function hookScript(bindingName: string): string {
   if (typeof g.__r !== 'function' || !utils || typeof utils.getGlobalHandler !== 'function') return 'not-ready';
   var current = utils.getGlobalHandler();
   if (typeof current !== 'function') return 'not-ready';
-  var state = g.__mmLogsHook;
+  var state = g.__mmLogsHookV1;
   if (!state) {
     state = { bindings: [], seen: new WeakSet() };
-    g.__mmLogsHook = state;
+    g.__mmLogsHookV1 = state;
   }
   if (state.bindings.indexOf(${JSON.stringify(bindingName)}) < 0) state.bindings.push(${JSON.stringify(bindingName)});
   if (current === state.hook) return 'present';
@@ -123,38 +116,22 @@ function parseHookPayload(
 }
 
 /**
- * Records the console messages of the app's Hermes runtime (mobile), at the
- * levels in the session config, through the session's persistent Hermes
- * client.
- *
- * `Runtime.exceptionThrown` never fires on Hermes: an uncaught error only
- * arrives as the `console.error` that React Native logs for it. To mark it
- * `uncaught` (and `fatal`, when it shows the red box), the source installs an
- * observe-only wrapper of the `ErrorUtils` global handler ({@link hookScript})
- * that reports through a binding of this session, again after each JS reload.
- *
- * `Runtime.enable` replays the messages Hermes kept before its response:
- * those are dropped.
+ * Records console messages and uncaught errors of the app's Hermes runtime
+ * (mobile) through the session's persistent Hermes client.
  */
 export class HermesConsoleSource implements SessionEventSource<HermesEventClient> {
-  readonly #recorder = new ConsoleRecorder();
-
   readonly #bindingName = `__mmLogs_${randomBytes(6).toString('hex')}`;
 
-  /** `Runtime.enable` calls without a response yet. */
   #enabling = 0;
 
-  /** Bumped to stop a running hook install. */
   #hookGeneration = 0;
 
   #consoleEvents = 0;
 
-  #target: RecordSourceTarget = { kind: 'hermes', targetId: '', url: '' };
+  #target: EventRecordTarget = { kind: 'hermes', id: '', url: '' };
 
-  /** Recent error records, to mark the one an uncaught error logged. */
   readonly #recentErrors: { record: ConsoleRecord; at: number }[] = [];
 
-  /** Recent uncaught errors recorded from the hook, to drop their console message. */
   readonly #recentUncaught: { head: string; at: number }[] = [];
 
   /**
@@ -255,13 +232,13 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
   }
 
   /**
-   * Keeps the Metro target ID of the connection for the records.
+   * Updates the record target from a connected Metro target.
    *
-   * @param target - The connected target.
-   * @param target.id - Metro's target ID.
+   * @param target - Connected target.
+   * @param target.id - Metro target ID.
    */
   #setTarget(target: { id?: string }): void {
-    this.#target = { kind: 'hermes', targetId: target.id ?? '', url: '' };
+    this.#target = { kind: 'hermes', id: target.id ?? '', url: '' };
   }
 
   /**
@@ -381,16 +358,19 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
     ) {
       return;
     }
-    const event: ConsoleEvent = {
-      target: this.#target,
+    const now = Date.now();
+    const built = toConsoleRecord({
+      target: PLACEHOLDER_TARGET,
       method: 'Runtime.consoleAPICalled',
       params: (params ?? {}) as Record<string, unknown>,
-      t: Date.now(),
-    };
-    const built = toConsoleRecord(event);
-    const now = Date.now();
-    if (built?.record.level === 'error') {
-      const head = firstLine(built.record.text);
+      t: now,
+    });
+    if (built === undefined) {
+      return;
+    }
+    const record = { ...built.record, target: this.#target };
+    if (record.level === 'error') {
+      const head = firstLine(record.text);
       const index = this.#recentUncaught.findIndex(
         (entry) => entry.head === head && now - entry.at <= UNCAUGHT_JOIN_MS,
       );
@@ -399,10 +379,11 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
         return;
       }
     }
-    // Device timestamps are not compared with the daemon clock: replays are
-    // dropped by the `Runtime.enable` boundary instead.
-    const stored = this.#recorder.add(built, events, 0);
-    if (stored?.level === 'error') {
+    if (!events.config.consoleLevels.includes(record.level)) {
+      return;
+    }
+    const stored = events.buffer.append<ConsoleRecord>('console', record);
+    if (stored.level === 'error') {
       this.#recentErrors.push({ record: stored, at: now });
       this.#recentErrors.splice(
         0,
@@ -412,8 +393,7 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
   }
 
   /**
-   * Records an uncaught error the hook reported. When its console message
-   * was recorded already, that record is marked instead.
+   * Records an uncaught error the hook reported, or marks its console record.
    *
    * @param events - The session's events.
    * @param payload - The binding payload.
@@ -443,20 +423,16 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
       }
       return;
     }
-    this.#recorder.add(
-      {
-        record: {
-          t: now,
-          target: { kind: 'hermes', id: this.#target.targetId, url: '' },
-          level: 'error',
-          text,
-          uncaught: true,
-          ...(report.fatal ? { fatal: true as const } : {}),
-        },
-      },
-      events,
-      0,
-    );
+    if (events.config.consoleLevels.includes('error')) {
+      events.buffer.append<ConsoleRecord>('console', {
+        t: now,
+        target: this.#target,
+        level: 'error',
+        text,
+        uncaught: true,
+        ...(report.fatal ? { fatal: true as const } : {}),
+      });
+    }
     this.#recentUncaught.push({ head, at: now });
     this.#recentUncaught.splice(
       0,

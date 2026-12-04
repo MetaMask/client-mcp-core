@@ -648,7 +648,7 @@ describe('ConsoleSource', () => {
     });
     // Filtered out, but its replay key is remembered.
     emit(warning);
-    events.config = { consoleLevels: ['error', 'warning'], rpcErrors: false };
+    events.config = { consoleLevels: ['error', 'warning'] };
     // The same message again is a replay: not recorded.
     emit(warning);
     emit(

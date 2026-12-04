@@ -31,18 +31,13 @@ export function parseSince(
   return Number.isNaN(parsed) ? undefined : parsed;
 }
 
-/** The target of an event: a browser CDP target, or the mobile Hermes runtime. */
-export type RecordSourceTarget = Omit<CdpEventTarget, 'kind'> & {
-  kind: EventRecordTarget['kind'];
-};
-
 /**
- * Converts the target of an event to the target of a record, with its URL
- * redacted.
+ * Converts the target of a CDP event to the target of a record, with its
+ * URL redacted.
  *
- * @param target - The event target.
+ * @param target - The CDP event target.
  * @returns The record target.
  */
-export function toRecordTarget(target: RecordSourceTarget): EventRecordTarget {
+export function toRecordTarget(target: CdpEventTarget): EventRecordTarget {
   return { kind: target.kind, id: target.targetId, url: redactUrl(target.url) };
 }
