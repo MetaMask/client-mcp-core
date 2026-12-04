@@ -100,11 +100,14 @@ export async function accessibilitySnapshotTool(
   const { driver } = driverResult;
 
   try {
-    const { nodes, refMap } = await driver.getAccessibilityTree(
+    const { nodes, refMap, warnings } = await driver.getAccessibilityTree(
       input.rootSelector,
     );
     context.sessionManager.setRefMap(refMap);
-    return createToolSuccess({ nodes });
+    return createToolSuccess({
+      ...(warnings === undefined ? {} : { warnings }),
+      nodes,
+    });
   } catch (error) {
     const errorInfo = classifyDiscoveryError(error);
     return createToolError(errorInfo.code, errorInfo.message);
@@ -164,7 +167,7 @@ export async function describeScreenTool(
     if (aborted) {
       return aborted;
     }
-    const { nodes, refMap } =
+    const { nodes, refMap, warnings } =
       screen ?? (await driver.getAccessibilityTree(undefined, frameTarget));
     context.sessionManager.setRefMap(
       frameTarget ? new Map([...context.refMap, ...refMap]) : refMap,
@@ -201,6 +204,7 @@ export async function describeScreenTool(
     }
 
     return createToolSuccess({
+      ...(warnings === undefined ? {} : { warnings }),
       state,
       activeTab,
       testIds: { items: testIds },

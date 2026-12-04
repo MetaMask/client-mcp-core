@@ -22,6 +22,7 @@ export type StepRecordObservation = {
    * (spinners) and network requests are not checked.
    */
   animationsSettled?: boolean;
+  warnings?: string[];
 };
 
 /**
