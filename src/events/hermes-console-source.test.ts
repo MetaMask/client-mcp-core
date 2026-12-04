@@ -22,6 +22,8 @@ type FakeClient = HermesEventClient & {
   send: ReturnType<typeof vi.fn>;
   connect: ReturnType<typeof vi.fn>;
   evaluations: SendResult[];
+  enableResults: SendResult[];
+  failures: Set<string>;
   onEnable?: () => void;
 };
 
@@ -31,6 +33,8 @@ function createClient(): FakeClient {
     evaluations: [
       { ok: true, result: { result: { value: 'installed' } } },
     ] as SendResult[],
+    enableResults: [] as SendResult[],
+    failures: new Set<string>(),
     onEnable: undefined as (() => void) | undefined,
     connect: vi.fn(async () => {
       const target = { id: 'T1', logicalDeviceId: 'D1', title: 'MetaMask' };
@@ -42,8 +46,15 @@ function createClient(): FakeClient {
       return { ok: true, target };
     }),
     send: vi.fn(async (method: string): Promise<SendResult> => {
+      if (client.failures.has(method)) {
+        return { ok: false, code: 'E', message: 'fail' };
+      }
       if (method === 'Runtime.enable') {
         client.onEnable?.();
+        const result = client.enableResults.shift();
+        if (result) {
+          return result;
+        }
       }
       if (method === 'Runtime.evaluate') {
         return client.evaluations.length > 1
@@ -85,6 +96,7 @@ async function startSource(): Promise<{
   const events = new SessionEvents<HermesEventClient>(() => client, []);
   const source = new HermesConsoleSource();
   const { unsubscribe } = await source.start(client, events);
+  await flush();
   const binding = (
     client.send.mock.calls.find(
       ([method]) => method === 'Runtime.addBinding',
@@ -328,6 +340,7 @@ describe('HermesConsoleSource', () => {
     };
     const events = new SessionEvents<HermesEventClient>(() => client, []);
     await new HermesConsoleSource().start(client, events);
+    await flush();
 
     client.emit(
       'Runtime.consoleAPICalled',
@@ -420,6 +433,24 @@ describe('HermesConsoleSource', () => {
     const [first, second] = readAll(events);
     expect(first?.uncaught).toBeUndefined();
     expect(second).toMatchObject({ seq: 2, uncaught: true, fatal: true });
+  });
+
+  it('records two console errors that share a first line and differ below it', async () => {
+    const { client, events } = await startSource();
+
+    client.emit(
+      'Runtime.consoleAPICalled',
+      consoleEvent('error', 'Error: same\n    at a (:1:1)'),
+    );
+    client.emit(
+      'Runtime.consoleAPICalled',
+      consoleEvent('error', 'Error: same\n    at b (:2:2)'),
+    );
+
+    expect(readAll(events).map((record) => record.text)).toStrictEqual([
+      'Error: same\n    at a (:1:1)',
+      'Error: same\n    at b (:2:2)',
+    ]);
   });
 
   it('records the hook report first and drops the console error that follows', async () => {
@@ -522,6 +553,38 @@ describe('HermesConsoleSource', () => {
     expect(events.buffer.summary().captureErrors).toBe(0);
   });
 
+  it('retries a failed Runtime.enable, then records', async () => {
+    vi.useFakeTimers();
+    const client = createClient();
+    client.enableResults = [
+      { ok: false, code: 'HERMES_TIMEOUT', message: 'timed out' },
+    ];
+    const events = new SessionEvents<HermesEventClient>(() => client, []);
+    await new HermesConsoleSource().start(client, events);
+
+    await flush();
+    await vi.advanceTimersByTimeAsync(500);
+    await flush();
+
+    const binding = (
+      client.send.mock.calls.find(
+        ([method]) => method === 'Runtime.addBinding',
+      )?.[1] as { name: string }
+    ).name;
+    client.emit('Runtime.consoleAPICalled', consoleEvent('error', 'after'));
+
+    expect(client.send).toHaveBeenCalledWith(
+      'Runtime.evaluate',
+      { expression: hookScript(binding), returnByValue: true },
+      expect.anything(),
+    );
+    expect(readAll(events).map((record) => record.text)).toStrictEqual([
+      'after',
+    ]);
+    expect(events.buffer.summary().captureErrors).toBe(0);
+    expect(client.listenerCount()).toBeGreaterThan(0);
+  });
+
   it('counts a hook that cannot be installed in time as a capture error', async () => {
     vi.useFakeTimers();
     const client = createClient();
@@ -590,6 +653,7 @@ describe('HermesConsoleSource', () => {
   });
 
   it('ignores reload contextCreated and counts failed re-enable or reconnect', async () => {
+    vi.useFakeTimers();
     const { client, events } = await startSource();
     client.send.mockClear();
 
@@ -611,7 +675,7 @@ describe('HermesConsoleSource', () => {
       reconnected: true,
       target: {},
     });
-    await flush();
+    await vi.advanceTimersByTimeAsync(61_000);
     client.emit('reconnectFailed', {
       attempts: 6,
       code: 'HERMES_TARGET_NOT_FOUND',
@@ -651,24 +715,36 @@ describe('HermesConsoleSource', () => {
     ]);
   });
 
+  it('records a failed connect without throwing and keeps listening', async () => {
+    const client = createClient();
+    client.connect.mockResolvedValueOnce({
+      ok: false as const,
+      code: 'E',
+      message: 'fail',
+    });
+    const events = new SessionEvents<HermesEventClient>(() => client, []);
+    await new HermesConsoleSource().start(client, events);
+
+    expect(events.buffer.summary()).toMatchObject({
+      captureErrors: 1,
+      lastCaptureError: 'Hermes connect failed: [E] fail',
+    });
+    expect(client.listenerCount()).toBeGreaterThan(0);
+  });
+
   it.each([
-    ['connect', 'Hermes connect failed: [E] fail'],
     ['Runtime.addBinding', 'Runtime.addBinding failed: [E] fail'],
     ['Runtime.enable', 'Runtime.enable failed: [E] fail'],
   ])(
-    'records a %s start failure without throwing and keeps listening',
+    'retries a failed %s and counts one capture error at the deadline',
     async (failing, expected) => {
+      vi.useFakeTimers();
       const client = createClient();
-      const failure = { ok: false as const, code: 'E', message: 'fail' };
-      if (failing === 'connect') {
-        client.connect.mockResolvedValueOnce(failure);
-      } else {
-        client.send.mockImplementation(async (method: string) =>
-          method === failing ? failure : { ok: true, result: {} },
-        );
-      }
+      client.failures.add(failing);
       const events = new SessionEvents<HermesEventClient>(() => client, []);
       await new HermesConsoleSource().start(client, events);
+
+      await vi.advanceTimersByTimeAsync(61_000);
 
       expect(events.buffer.summary()).toMatchObject({
         captureErrors: 1,

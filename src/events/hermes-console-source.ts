@@ -12,6 +12,7 @@ import type {
   ConsoleRecord,
   EventRecordTarget,
 } from '../tools/types/events.js';
+import { extractErrorMessage } from '../utils';
 
 const HERMES_CALL_TIMEOUT_MS = 5_000;
 const HOOK_RETRY_MS = 500;
@@ -169,8 +170,8 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
         !connecting &&
         (event.reason === 'connect' || event.reason === 'reconnect')
       ) {
-        this.#setTarget(event.target);
-        this.#enable(client, events).catch(events.reportError);
+        this.#target = { kind: 'hermes', id: event.target.id ?? '', url: '' };
+        this.#enable(client, events);
       }
     };
     const onDisconnected = (event: { reason: string }): void => {
@@ -235,31 +236,31 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
       );
       return { unsubscribe };
     }
-    this.#setTarget(connected.target);
-    await this.#enable(client, events).catch(events.reportError);
+    this.#target = { kind: 'hermes', id: connected.target.id ?? '', url: '' };
+    this.#enable(client, events);
     return { unsubscribe };
   }
 
   /**
-   * Updates the record target from a connected Metro target.
-   *
-   * @param target - Connected target.
-   * @param target.id - Metro target ID.
-   */
-  #setTarget(target: { id?: string }): void {
-    this.#target = { kind: 'hermes', id: target.id ?? '', url: '' };
-  }
-
-  /**
-   * Registers the binding, enables `Runtime`, and installs the hook.
+   * Adds the binding, enables `Runtime` and installs the hook, retrying a
+   * failure until the deadline.
    *
    * @param client - The Hermes client.
    * @param events - The session's events.
    */
-  async #enable(
+  #enable(
     client: HermesEventClient,
     events: SessionEvents<HermesEventClient>,
-  ): Promise<void> {
+  ): void {
+    this.#installHook(client, events, true);
+  }
+
+  /**
+   * Adds the binding and enables `Runtime` on the current socket.
+   *
+   * @param client - The Hermes client.
+   */
+  async #enableRuntime(client: HermesEventClient): Promise<void> {
     this.#enabling += 1;
     try {
       const bound = await client.send(
@@ -283,18 +284,20 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
     } finally {
       this.#enabling -= 1;
     }
-    this.#installHook(client, events);
   }
 
   /**
-   * Installs the hook in the current JS context, retrying until the bundle runs.
+   * Installs the hook in the current JS context, retrying until the bundle
+   * runs. With `enable`, adds the binding and enables `Runtime` first.
    *
    * @param client - The Hermes client.
    * @param events - The session's events.
+   * @param enable - Whether to enable `Runtime` before evaluating the hook.
    */
   #installHook(
     client: HermesEventClient,
     events: SessionEvents<HermesEventClient>,
+    enable = false,
   ): void {
     this.#hookGeneration += 1;
     const generation = this.#hookGeneration;
@@ -302,26 +305,39 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
     const expression = hookScript(this.#bindingName);
     (async (): Promise<void> => {
       let last = 'not-ready';
+      let enabled = !enable;
       while (generation === this.#hookGeneration) {
-        const outcome = await client.send(
-          'Runtime.evaluate',
-          { expression, returnByValue: true },
-          { timeoutMs: HERMES_CALL_TIMEOUT_MS },
-        );
-        if (outcome.ok) {
-          const value = (outcome.result as { result?: { value?: unknown } })
-            ?.result?.value;
-          if (value === 'installed' || value === 'present') {
-            return;
+        if (enabled) {
+          const outcome = await client.send(
+            'Runtime.evaluate',
+            { expression, returnByValue: true },
+            { timeoutMs: HERMES_CALL_TIMEOUT_MS },
+          );
+          if (outcome.ok) {
+            const value = (outcome.result as { result?: { value?: unknown } })
+              ?.result?.value;
+            if (value === 'installed' || value === 'present') {
+              return;
+            }
+            last = typeof value === 'string' ? value : 'no result';
+          } else {
+            last = `[${outcome.code}] ${outcome.message}`;
           }
-          last = typeof value === 'string' ? value : 'no result';
         } else {
-          last = `[${outcome.code}] ${outcome.message}`;
+          try {
+            await this.#enableRuntime(client);
+            enabled = true;
+            continue;
+          } catch (error) {
+            last = extractErrorMessage(error);
+          }
         }
         if (Date.now() >= deadline) {
           if (generation === this.#hookGeneration) {
             events.reportError(
-              new Error(`uncaught-error hook not installed: ${last}`),
+              new Error(
+                enabled ? `uncaught-error hook not installed: ${last}` : last,
+              ),
             );
           }
           return;
