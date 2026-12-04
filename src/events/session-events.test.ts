@@ -114,54 +114,6 @@ describe('SessionEvents', () => {
     expect(source.start).toHaveBeenCalledTimes(2);
   });
 
-  it('starts a failed source again on the next call, without restarting the others', async () => {
-    getCdpManagerMock.mockReturnValue({ id: 1 } as never);
-    const failing = {
-      start: vi
-        .fn()
-        .mockRejectedValueOnce(new Error('not yet'))
-        .mockResolvedValue({ unsubscribe: vi.fn() }),
-    };
-    const { source, unsubscribe } = createSource();
-    const events = new SessionEvents(connect, [failing, source]);
-
-    await events.ensureStarted();
-    await events.ensureStarted();
-    await events.ensureStarted();
-
-    expect(failing.start).toHaveBeenCalledTimes(2);
-    expect(source.start).toHaveBeenCalledTimes(1);
-    expect(unsubscribe).not.toHaveBeenCalled();
-  });
-
-  it('lets concurrent calls wait for the same retry of a failed source', async () => {
-    getCdpManagerMock.mockReturnValue({ id: 1 } as never);
-    let finishRetry: (value: {
-      unsubscribe: () => Promise<void>;
-    }) => void = () => undefined;
-    const failing = {
-      start: vi
-        .fn()
-        .mockRejectedValueOnce(new Error('not yet'))
-        .mockImplementationOnce(
-          async () =>
-            new Promise((resolve) => {
-              finishRetry = resolve;
-            }),
-        ),
-    };
-    const events = new SessionEvents(connect, [failing]);
-    await events.ensureStarted();
-
-    const first = events.ensureStarted();
-    const second = events.ensureStarted();
-    await vi.waitFor(() => expect(failing.start).toHaveBeenCalledTimes(2));
-    finishRetry({ unsubscribe: vi.fn() });
-    await Promise.all([first, second]);
-
-    expect(failing.start).toHaveBeenCalledTimes(2);
-  });
-
   it('records a connection that cannot be made, and tries again later', async () => {
     const { source } = createSource();
     const failingConnect = vi

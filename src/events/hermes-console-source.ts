@@ -144,6 +144,7 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
     events: SessionEvents<HermesEventClient>,
   ): Promise<CdpSubscription> {
     let active = true;
+    let connecting = true;
     const onConsole = (event: { params: unknown }): void => {
       if (active) {
         this.#onConsole(client, events, event.params);
@@ -165,7 +166,11 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
       reason: string;
       target: { id?: string };
     }): void => {
-      if (active && event.reason === 'reconnect') {
+      if (
+        active &&
+        !connecting &&
+        (event.reason === 'connect' || event.reason === 'reconnect')
+      ) {
         this.#setTarget(event.target);
         this.#enable(client, events).catch(events.reportError);
       }
@@ -213,21 +218,27 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
       on(name, listener);
     }
 
+    let connected;
     try {
-      const connected = await client.connect({
+      connected = await client.connect({
         timeoutMs: HERMES_CALL_TIMEOUT_MS,
       });
-      if (!connected.ok) {
-        throw new Error(
-          `Hermes connect failed: [${connected.code}] ${connected.message}`,
-        );
-      }
-      this.#setTarget(connected.target);
-      await this.#enable(client, events);
-    } catch (error) {
-      await unsubscribe();
-      throw error;
+    } finally {
+      connecting = false;
     }
+    if (!active) {
+      return { unsubscribe };
+    }
+    if (!connected.ok) {
+      events.reportError(
+        new Error(
+          `Hermes connect failed: [${connected.code}] ${connected.message}`,
+        ),
+      );
+      return { unsubscribe };
+    }
+    this.#setTarget(connected.target);
+    await this.#enable(client, events).catch(events.reportError);
     return { unsubscribe };
   }
 

@@ -70,9 +70,6 @@ export class SessionEvents<Connection = CdpManager> {
 
   #subscriptions: CdpSubscription[] = [];
 
-  /** Sources of the current connection that have not started. */
-  #failed: SessionEventSource<Connection>[] = [];
-
   /**
    * @param connect - Returns the session's current connection.
    * @param sources - The sources that fill the buffer.
@@ -131,8 +128,7 @@ export class SessionEvents<Connection = CdpManager> {
 
   /**
    * Starts every source once per connection, or returns the start in
-   * progress. A source that failed to start is started again by the next
-   * call.
+   * progress.
    *
    * @returns Settles when the sources started. Never rejects.
    */
@@ -145,43 +141,25 @@ export class SessionEvents<Connection = CdpManager> {
       return;
     }
     if (connection === this.#connection) {
-      const current = this.#starting;
-      await current;
-      if (this.#starting !== current) {
-        await this.#starting;
-        return;
-      }
-      if (this.#failed.length === 0 || this.#connection !== connection) {
-        return;
-      }
-    } else {
-      this.#connection = connection;
-      this.#failed = this.#sources;
+      await this.#starting;
+      return;
     }
+    this.#connection = connection;
     const previous = this.#subscriptions;
-    const sources = this.#failed;
-    const restart = sources === this.#sources;
-    this.#failed = [];
-    if (restart) {
-      this.#subscriptions = [];
-    }
+    this.#subscriptions = [];
     const starting = (async (): Promise<void> => {
-      if (restart) {
-        await Promise.all(
-          previous.map(async (subscription) =>
-            subscription.unsubscribe().catch(() => undefined),
-          ),
-        );
-      }
-      const results = await Promise.allSettled(
-        sources.map(async (source) => source.start(connection, this)),
+      await Promise.all(
+        previous.map(async (subscription) =>
+          subscription.unsubscribe().catch(() => undefined),
+        ),
       );
-      const failed: SessionEventSource<Connection>[] = [];
-      const started = results.flatMap((result, index) => {
+      const results = await Promise.allSettled(
+        this.#sources.map(async (source) => source.start(connection, this)),
+      );
+      const started = results.flatMap((result) => {
         if (result.status === 'fulfilled') {
           return [result.value];
         }
-        failed.push(sources[index]);
         this.reportError(result.reason);
         return [];
       });
@@ -195,8 +173,7 @@ export class SessionEvents<Connection = CdpManager> {
         );
         return;
       }
-      this.#subscriptions.push(...started);
-      this.#failed.push(...failed);
+      this.#subscriptions = started;
     })();
     this.#starting = starting;
     await starting;
@@ -253,8 +230,8 @@ export function getActiveSessionEvents(
       if (client === undefined) {
         throw new Error('No Hermes client for the session target');
       }
-      // Reconnects a client whose reconnect loop gave up; the source
-      // enables again on its `contextCreated` (`reconnect`).
+      // Connects a client that was not ready or gave up reconnecting; the
+      // source enables on `contextCreated`.
       client
         .connect({ timeoutMs: SESSION_EVENTS_START_WAIT_MS })
         .catch(() => undefined);

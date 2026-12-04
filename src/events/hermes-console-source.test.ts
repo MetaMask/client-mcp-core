@@ -625,42 +625,114 @@ describe('HermesConsoleSource', () => {
     });
   });
 
-  it('fails to start when it cannot connect or enable, and removes its listeners', async () => {
+  it('does not enable twice when start connect emits contextCreated', async () => {
     const client = createClient();
+    client.connect.mockImplementationOnce(async () => {
+      const target = { id: 'T1', logicalDeviceId: 'D1', title: 'MetaMask' };
+      client.emit('contextCreated', {
+        reason: 'connect',
+        reconnected: false,
+        target,
+      });
+      return { ok: true, target };
+    });
     const events = new SessionEvents<HermesEventClient>(() => client, []);
+    await new HermesConsoleSource().start(client, events);
+    await flush();
+
+    expect(
+      client.send.mock.calls.filter(([method]) => method === 'Runtime.enable'),
+    ).toHaveLength(1);
+  });
+
+  it('enables once a client that failed to connect on start connects later', async () => {
+    const client = createClient();
     client.connect.mockResolvedValueOnce({
       ok: false,
       code: 'HERMES_TARGET_NOT_FOUND',
-      message: 'no target',
+      message: 'not ready',
     });
-    await expect(
-      new HermesConsoleSource().start(client, events),
-    ).rejects.toThrowError(
-      'Hermes connect failed: [HERMES_TARGET_NOT_FOUND] no target',
-    );
-    expect(client.listenerCount()).toBe(0);
+    const events = new SessionEvents<HermesEventClient>(() => client, []);
+    await new HermesConsoleSource().start(client, events);
 
-    client.send.mockImplementation(async (method: string) =>
-      method === 'Runtime.enable'
-        ? { ok: false, code: 'HERMES_CDP_FAILED', message: 'enable' }
-        : { ok: true, result: {} },
-    );
-    await expect(
-      new HermesConsoleSource().start(client, events),
-    ).rejects.toThrowError('Runtime.enable failed: [HERMES_CDP_FAILED] enable');
-
-    client.send.mockResolvedValue({
-      ok: false,
-      code: 'HERMES_CDP_FAILED',
-      message: 'binding',
+    expect(events.buffer.summary()).toMatchObject({
+      captureErrors: 1,
+      lastCaptureError:
+        'Hermes connect failed: [HERMES_TARGET_NOT_FOUND] not ready',
     });
-    await expect(
-      new HermesConsoleSource().start(client, events),
-    ).rejects.toThrowError(
-      'Runtime.addBinding failed: [HERMES_CDP_FAILED] binding',
-    );
-    expect(client.listenerCount()).toBe(0);
+    expect(client.send).not.toHaveBeenCalled();
+
+    client.emit('contextCreated', {
+      reason: 'connect',
+      reconnected: false,
+      target: { id: 'T2', logicalDeviceId: 'D1', title: 'MetaMask' },
+    });
+    await flush();
+    client.emit('Runtime.consoleAPICalled', consoleEvent('error', 'ready'));
+
+    expect(client.send.mock.calls.map(([method]) => method)).toStrictEqual([
+      'Runtime.addBinding',
+      'Runtime.enable',
+      'Runtime.evaluate',
+    ]);
+    expect(readAll(events)).toStrictEqual([
+      expect.objectContaining({
+        text: 'ready',
+        target: { kind: 'hermes', id: 'T2', url: '' },
+      }),
+    ]);
   });
+
+  it.each([
+    {
+      label: 'connect',
+      setup: (client: FakeClient): void => {
+        client.connect.mockResolvedValueOnce({
+          ok: false,
+          code: 'HERMES_TARGET_NOT_FOUND',
+          message: 'no target',
+        });
+      },
+      expected: 'Hermes connect failed: [HERMES_TARGET_NOT_FOUND] no target',
+    },
+    {
+      label: 'Runtime.enable',
+      setup: (client: FakeClient): void => {
+        client.send.mockImplementation(async (method: string) =>
+          method === 'Runtime.enable'
+            ? { ok: false, code: 'HERMES_CDP_FAILED', message: 'enable' }
+            : { ok: true, result: {} },
+        );
+      },
+      expected: 'Runtime.enable failed: [HERMES_CDP_FAILED] enable',
+    },
+    {
+      label: 'Runtime.addBinding',
+      setup: (client: FakeClient): void => {
+        client.send.mockResolvedValue({
+          ok: false,
+          code: 'HERMES_CDP_FAILED',
+          message: 'binding',
+        });
+      },
+      expected: 'Runtime.addBinding failed: [HERMES_CDP_FAILED] binding',
+    },
+  ])(
+    'records a $label failure on start without throwing and keeps listening',
+    async ({ setup, expected }) => {
+      const client = createClient();
+      setup(client);
+      const events = new SessionEvents<HermesEventClient>(() => client, []);
+
+      await new HermesConsoleSource().start(client, events);
+
+      expect(events.buffer.summary()).toMatchObject({
+        captureErrors: 1,
+        lastCaptureError: expected,
+      });
+      expect(client.listenerCount()).toBeGreaterThan(0);
+    },
+  );
 
   it('stops recording after unsubscribe', async () => {
     const { client, events, unsubscribe } = await startSource();
