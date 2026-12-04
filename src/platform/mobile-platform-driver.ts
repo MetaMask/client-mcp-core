@@ -1212,7 +1212,7 @@ function resolveTargetToQuery(
       if (boundsRef) {
         throw boundsRefError(targetValue, boundsRef);
       }
-      return parseStableIdentifier(resolution);
+      return { ...parseStableIdentifier(resolution), exact: true };
     }
     case 'testId':
       return { identifier: targetValue };
