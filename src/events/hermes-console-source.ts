@@ -130,9 +130,7 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
 
   #target: EventRecordTarget = { kind: 'hermes', id: '', url: '' };
 
-  readonly #recentErrors: { record: ConsoleRecord; at: number }[] = [];
-
-  readonly #recentUncaught: { head: string; at: number }[] = [];
+  readonly #recent: { head: string; at: number; record?: ConsoleRecord }[] = [];
 
   /**
    * @param client - The session's persistent Hermes client.
@@ -380,26 +378,17 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
       return;
     }
     const record = { ...built.record, target: this.#target };
-    if (record.level === 'error') {
-      const head = firstLine(record.text);
-      const index = this.#recentUncaught.findIndex(
-        (entry) => entry.head === head && now - entry.at <= UNCAUGHT_JOIN_MS,
-      );
-      if (index !== -1) {
-        this.#recentUncaught.splice(index, 1);
-        return;
-      }
+    const head = record.level === 'error' ? firstLine(record.text) : undefined;
+    if (head !== undefined && this.#takeRecent(head, now, false)) {
+      return;
     }
     if (!events.config.consoleLevels.includes(record.level)) {
       return;
     }
     const stored = events.buffer.append<ConsoleRecord>('console', record);
-    if (stored.level === 'error') {
-      this.#recentErrors.push({ record: stored, at: now });
-      this.#recentErrors.splice(
-        0,
-        this.#recentErrors.length - MAX_JOIN_ENTRIES,
-      );
+    if (head !== undefined) {
+      this.#recent.push({ head, at: now, record: stored });
+      this.#recent.splice(0, this.#recent.length - MAX_JOIN_ENTRIES);
     }
   }
 
@@ -420,17 +409,11 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
     const text = redactText(report.text);
     const head = firstLine(text);
     const now = Date.now();
-    const index = this.#recentErrors.findIndex(
-      (entry) =>
-        entry.record.uncaught === undefined &&
-        firstLine(entry.record.text) === head &&
-        now - entry.at <= UNCAUGHT_JOIN_MS,
-    );
-    if (index !== -1) {
-      const [{ record }] = this.#recentErrors.splice(index, 1);
-      record.uncaught = true;
+    const match = this.#takeRecent(head, now, true);
+    if (match?.record) {
+      match.record.uncaught = true;
       if (report.fatal) {
-        record.fatal = true;
+        match.record.fatal = true;
       }
       return;
     }
@@ -444,10 +427,34 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
         ...(report.fatal ? { fatal: true as const } : {}),
       });
     }
-    this.#recentUncaught.push({ head, at: now });
-    this.#recentUncaught.splice(
-      0,
-      this.#recentUncaught.length - MAX_JOIN_ENTRIES,
-    );
+    this.#recent.push({ head, at: now });
+    this.#recent.splice(0, this.#recent.length - MAX_JOIN_ENTRIES);
+  }
+
+  /**
+   * Takes the newest matching entry within the join window.
+   *
+   * @param head - First line of the error text.
+   * @param now - Current epoch ms.
+   * @param hasRecord - Whether to match a console record or a hook report.
+   * @returns The matched entry, or undefined.
+   */
+  #takeRecent(
+    head: string,
+    now: number,
+    hasRecord: boolean,
+  ): { head: string; at: number; record?: ConsoleRecord } | undefined {
+    for (let index = this.#recent.length - 1; index >= 0; index -= 1) {
+      const entry = this.#recent[index];
+      if (
+        entry.head === head &&
+        now - entry.at <= UNCAUGHT_JOIN_MS &&
+        (entry.record !== undefined) === hasRecord
+      ) {
+        this.#recent.splice(index, 1);
+        return entry;
+      }
+    }
+    return undefined;
   }
 }

@@ -417,6 +417,36 @@ describe('HermesConsoleSource', () => {
     ]);
   });
 
+  it('marks the newest console error when two share a first line', async () => {
+    const { client, events, binding } = await startSource();
+
+    client.emit(
+      'Runtime.consoleAPICalled',
+      consoleEvent('error', 'Error: same\n    at caught (:1:1)'),
+    );
+    client.emit(
+      'Runtime.consoleAPICalled',
+      consoleEvent('error', 'Error: same\n    at uncaught (:2:2)'),
+    );
+    client.emit(
+      'Runtime.bindingCalled',
+      bindingEvent(binding, {
+        fatal: true,
+        text: 'Error: same\n    at uncaught (:2:2)',
+      }),
+    );
+
+    const [caught, uncaught] = readAll(events);
+    expect(caught?.uncaught).toBeUndefined();
+    expect(caught?.fatal).toBeUndefined();
+    expect(uncaught).toMatchObject({
+      seq: 2,
+      text: 'Error: same\n    at uncaught (:2:2)',
+      uncaught: true,
+      fatal: true,
+    });
+  });
+
   it('records the hook report first and drops the console error that follows', async () => {
     const { client, events, binding } = await startSource();
 
