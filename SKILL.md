@@ -812,24 +812,12 @@ Only `error` (including `console.assert` and uncaught exceptions) is recorded by
 
 #### `mm logs` on mobile
 
-On iOS and Android, `mm logs` records the `console.*` calls of the app's Hermes JS runtime (dev builds with Metro), through the session's Hermes connection, from `mm launch` on. The output shape, levels, limits, `--grep` and redaction are the same as on the browser. Records have `target: { kind: "hermes", id: <Metro target id>, url: "" }`.
+On iOS and Android dev builds (with Metro), `mm logs` records `console.*` calls of the app's Hermes runtime from `mm launch` on, using the same output shape, levels, limits, `--grep` and redaction as the browser, with `target: { kind: "hermes", id: <Metro target id>, url: "" }`.
 
-```json
-{
-  "seq": 45,
-  "t": 1796304265075,
-  "target": { "kind": "hermes", "id": "9d2d6b8a…-1", "url": "" },
-  "level": "error",
-  "text": "Error: mm-p2-29 uncaught\n    at anonymous (:1:178)",
-  "uncaught": true,
-  "fatal": true
-}
-```
-
-- **Uncaught errors:** the daemon wraps the app's `ErrorUtils` global handler. The wrapper only reports the error to the daemon and then calls the app's handler unchanged, so the red box / LogBox and the app's error handling still happen. The record of an uncaught error has `"uncaught": true`, and `"fatal": true` when React Native reported it as fatal (the full-screen "Uncaught Error" LogBox in dev). An uncaught error is one record, not two (React Native also logs it with `console.error`). A dev LogBox can be closed with its **Dismiss** button; `mm logs` does not close it.
-- **Reloads:** a JS reload (Metro reload, `DevSettings.reload()`) keeps recording. The daemon installs the wrapper again when the new bundle has run (about 4 s after the reload on Android, about 14 s on iOS dev builds). Until then, an uncaught error is still recorded from its `console.error`, without `uncaught`. A reload adds no record and no field. When Metro drops the connection, the daemon reconnects and counts it in `summary.captureErrors`; messages sent while it was down are missing.
-- **Not captured:** native crashes and native logs (use `mm device-logs`); console messages from before the session connected (Hermes sends them again on connect, and they are dropped); messages sent while the connection was down; release builds (no Metro, no Hermes inspector). Levels other than `error` are recorded only after `mm logs configure --levels`, as on the browser.
-- The session keeps `Runtime` enabled on its Hermes connection: `mm cdp Runtime.enable` succeeds without sending anything, and `mm cdp Runtime.disable` is refused with `MM_CDP_BLOCKED`. `t` is the app's console time (epoch ms), or the daemon time for an uncaught error the console did not log.
+- **Uncaught errors:** an observe-only wrapper of `ErrorUtils` reports each error to the daemon and calls the app's handler unchanged, producing one record with `"uncaught": true` (and `"fatal": true` when React Native passed `isFatal`; the app's own handler may still swallow the error, as MetaMask does for Ledger and Keystone errors, so `fatal` does not always mean a red box).
+- **Reloads and reconnects:** recording continues across JS reloads (`DevSettings.reload()`, Metro reload) with no reload marker, and the wrapper reinstalls once the new bundle runs (errors before then still appear from `console.error` without `uncaught`). Lost Metro connections reconnect and increment `summary.captureErrors`.
+- **Overhead and `Runtime`:** while a session is open, the app serializes every `console.*` call with previews, like an open DevTools; `mm cdp Runtime.disable` on the session connection is refused with `MM_CDP_BLOCKED`.
+- **Not captured:** native crashes and native logs (use `mm device-logs`), pre-connect Hermes replays, messages sent while disconnected, and release builds without Metro.
 
 #### `mm network [--cursor <n> | --since <iso|epoch-ms>] [--limit <n>] [--url <glob|text>] [--errors] [--settled]`
 

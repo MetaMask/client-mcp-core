@@ -251,9 +251,7 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
   }
 
   /**
-   * Adds the binding and enables `Runtime` on the current socket, then
-   * installs the hook. Console messages that arrive before the
-   * `Runtime.enable` response are replays and are dropped.
+   * Registers the binding, enables `Runtime`, and installs the hook.
    *
    * @param client - The Hermes client.
    * @param events - The session's events.
@@ -289,10 +287,7 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
   }
 
   /**
-   * Installs the hook in the current JS context, retrying until the app's
-   * bundle has run. A newer install, or the end of the subscription, stops
-   * this one. Never rejects: a hook that cannot be installed is a capture
-   * error.
+   * Installs the hook in the current JS context, retrying until the bundle runs.
    *
    * @param client - The Hermes client.
    * @param events - The session's events.
@@ -337,13 +332,12 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
   }
 
   /**
-   * Records one console message, unless it is a replay, a synthetic message
-   * of the React Native backend, or the console message of an uncaught error
-   * the hook recorded already.
+   * Records a `Runtime.consoleAPICalled` event, dropping replays and synthetic
+   * `#InstanceAgent` messages.
    *
    * @param client - The Hermes client.
    * @param events - The session's events.
-   * @param params - The `Runtime.consoleAPICalled` parameters.
+   * @param params - Event parameters.
    */
   #onConsole(
     client: HermesEventClient,
@@ -379,7 +373,7 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
     }
     const record = { ...built.record, target: this.#target };
     const head = record.level === 'error' ? firstLine(record.text) : undefined;
-    if (head !== undefined && this.#takeRecent(head, now, false)) {
+    if (head !== undefined && this.#takeRecent(head, now)) {
       return;
     }
     if (!events.config.consoleLevels.includes(record.level)) {
@@ -409,7 +403,7 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
     const text = redactText(report.text);
     const head = firstLine(text);
     const now = Date.now();
-    const match = this.#takeRecent(head, now, true);
+    const match = this.#takeRecent(head, now, text);
     if (match?.record) {
       match.record.uncaught = true;
       if (report.fatal) {
@@ -436,20 +430,22 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
    *
    * @param head - First line of the error text.
    * @param now - Current epoch ms.
-   * @param hasRecord - Whether to match a console record or a hook report.
+   * @param text - Full error text when matching a console record; omit to match a hook report.
    * @returns The matched entry, or undefined.
    */
   #takeRecent(
     head: string,
     now: number,
-    hasRecord: boolean,
+    text?: string,
   ): { head: string; at: number; record?: ConsoleRecord } | undefined {
     for (let index = this.#recent.length - 1; index >= 0; index -= 1) {
       const entry = this.#recent[index];
       if (
         entry.head === head &&
         now - entry.at <= UNCAUGHT_JOIN_MS &&
-        (entry.record !== undefined) === hasRecord
+        (text === undefined
+          ? entry.record === undefined
+          : entry.record?.text === text)
       ) {
         this.#recent.splice(index, 1);
         return entry;

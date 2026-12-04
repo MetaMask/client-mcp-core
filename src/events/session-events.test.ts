@@ -18,11 +18,6 @@ vi.mock('../platform/cdp-manager.js', () => ({
 
 const getCdpManagerMock = vi.mocked(getCdpManager);
 
-/**
- * Returns the CDP manager of a fake browser context.
- *
- * @returns The manager.
- */
 function connect(): ReturnType<typeof getCdpManager> {
   return getCdpManager({} as BrowserContext);
 }
@@ -259,13 +254,6 @@ describe('getSessionEvents', () => {
 });
 
 describe('getActiveSessionEvents', () => {
-  /**
-   * Builds a session manager with a platform driver.
-   *
-   * @param driver - The platform driver.
-   * @param context - The browser context.
-   * @returns The session manager.
-   */
   function createManager(
     driver: Partial<IPlatformDriver> | undefined,
     context: BrowserContext = {} as BrowserContext,

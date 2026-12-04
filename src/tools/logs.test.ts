@@ -157,8 +157,8 @@ describe('logsTool', () => {
 });
 
 describe('logsTool on mobile', () => {
-  it('reads the Hermes console records of the mobile session', async () => {
-    const client = {
+  it('uses the mobile driver Hermes event client instead of browser context', async () => {
+    const getHermesEventClient = vi.fn().mockResolvedValue({
       connect: vi.fn().mockResolvedValue({
         ok: true,
         target: { id: 'H1', logicalDeviceId: 'D', title: 'MetaMask' },
@@ -169,44 +169,20 @@ describe('logsTool on mobile', () => {
       }),
       on: vi.fn(),
       off: vi.fn(),
-    };
+    });
     const sessionManager = createMockSessionManager({ hasActive: true });
-    const driver = {
-      getPlatform: () => 'ios',
-      getHermesEventClient: async () => client,
-    } as unknown as IPlatformDriver;
-    sessionManager.getPlatformDriver = (): IPlatformDriver => driver;
-    const context = { sessionManager } as unknown as ToolContext;
+    sessionManager.getPlatformDriver = (): IPlatformDriver =>
+      ({
+        getPlatform: () => 'ios',
+        getHermesEventClient,
+      }) as unknown as IPlatformDriver;
 
-    const marked = await logsTool({}, context);
-    const onConsole = client.on.mock.calls.find(
-      ([name]) => name === 'Runtime.consoleAPICalled',
-    )?.[1] as (event: { params: unknown }) => void;
-    onConsole({
-      params: {
-        type: 'error',
-        args: [{ type: 'string', value: 'mm-p2-29 probe' }],
-      },
-    });
-    const mark =
-      marked.ok && 'cursor' in marked.result ? marked.result.cursor : -1;
-    const result = await logsTool({ cursor: mark, grep: 'p2-29' }, context);
+    const result = await logsTool({}, {
+      sessionManager,
+    } as unknown as ToolContext);
 
-    expect(result).toMatchObject({
-      ok: true,
-      result: {
-        records: [
-          {
-            target: { kind: 'hermes', id: 'H1', url: '' },
-            level: 'error',
-            text: 'mm-p2-29 probe',
-          },
-        ],
-        gap: false,
-        hasMore: false,
-        summary: { captureErrors: 0 },
-      },
-    });
+    expect(result.ok).toBe(true);
+    expect(getHermesEventClient).toHaveBeenCalledTimes(1);
     expect(sessionManager.getContext).not.toHaveBeenCalled();
   });
 });

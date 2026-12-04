@@ -89,7 +89,7 @@ export type ConsoleRecord = EventRecordBase & {
   location?: string;
   /** An uncaught exception, not a console call. */
   uncaught?: true;
-  /** Mobile: an uncaught exception React Native reported as fatal (the red box). */
+  /** Mobile: an uncaught exception React Native reported with `isFatal`. */
   fatal?: true;
 };
 
