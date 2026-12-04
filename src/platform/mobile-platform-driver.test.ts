@@ -1044,8 +1044,6 @@ describe('MobilePlatformDriver', () => {
     });
 
     it('finds a test ID or ref only by its exact identity', async () => {
-      // device-mcp's own lookup, on wallet home without the breakdown
-      // container, as in a partial iOS accessibility tree.
       const hierarchy = [
         makeElement({
           identifier: 'homepage-balance-breakdown-hero',

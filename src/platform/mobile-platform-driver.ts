@@ -1203,7 +1203,6 @@ function resolveTargetToQuery(
       if (boundsRef) {
         throw boundsRefError(targetValue, boundsRef);
       }
-      // The ref was unique under `matchesExactly`: no partial-match fallback.
       return { ...parseStableIdentifier(resolution), exact: true };
     }
     case 'testId':
