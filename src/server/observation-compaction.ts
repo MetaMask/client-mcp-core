@@ -257,6 +257,7 @@ export function diffObservation(
   }
 
   return {
+    ...(current.warnings === undefined ? {} : { warnings: current.warnings }),
     testIds: current.testIds,
     a11y: {
       nodes: changedOrNewNodes,

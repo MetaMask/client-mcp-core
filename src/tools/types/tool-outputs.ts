@@ -68,6 +68,7 @@ export type ListTestIdsResult = {
 
 export type AccessibilitySnapshotResult = {
   nodes: A11yNodeTrimmed[];
+  warnings?: string[];
 };
 
 export type ScreenshotInfo = {
@@ -87,6 +88,7 @@ export type DescribeScreenResult = {
     nodes: A11yNodeTrimmed[];
   };
   screenshot: ScreenshotInfo;
+  warnings?: string[];
 };
 
 export type ScreenshotToolResult = {
