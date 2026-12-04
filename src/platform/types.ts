@@ -106,14 +106,9 @@ export type WithinScope = {
   value: string;
 };
 
-/** An accessibility tree and the refs of its nodes. */
 export type AccessibilityTree = {
   nodes: A11yNodeTrimmed[];
   refMap: Map<string, string>;
-  /**
-   * Mobile: problems with the device read (for example a truncated tree),
-   * each a device-mcp warning code followed by what to do. Absent when none.
-   */
   warnings?: string[];
 };
 

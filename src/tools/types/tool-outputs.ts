@@ -68,7 +68,6 @@ export type ListTestIdsResult = {
 
 export type AccessibilitySnapshotResult = {
   nodes: A11yNodeTrimmed[];
-  /** Mobile: problems with the device read. Absent when none. */
   warnings?: string[];
 };
 
@@ -89,7 +88,6 @@ export type DescribeScreenResult = {
     nodes: A11yNodeTrimmed[];
   };
   screenshot: ScreenshotInfo;
-  /** Mobile: problems with the device read. Absent when none. */
   warnings?: string[];
 };
 
