@@ -222,8 +222,6 @@ const BROWSER_ONLY_TOOLS = new Set([
   'wait_for_notification',
   'clipboard',
   'mock_network',
-  'events',
-  'logs',
   'network',
   'reload',
   'build',

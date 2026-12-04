@@ -9,7 +9,7 @@ import {
   DEFAULT_EVENT_READ_LIMIT,
   parseSince,
 } from '../events/read-options.js';
-import { getSessionEvents } from '../events/session-events.js';
+import { getActiveSessionEvents } from '../events/session-events.js';
 import type { ToolContext, ToolResponse } from '../types/http.js';
 
 /** Longest accepted `--grep` pattern, to bound regular-expression work. */
@@ -17,8 +17,8 @@ export const MAX_GREP_PATTERN_LENGTH = 256;
 
 /**
  * Reads console errors and uncaught exceptions of every page and the
- * Extension service worker (`mm logs`), or changes the recorded levels
- * (`mm logs configure`).
+ * Extension service worker, or of the app's Hermes runtime on mobile
+ * (`mm logs`), or changes the recorded levels (`mm logs configure`).
  *
  * @param input - Read options, or the `configure` action.
  * @param context - The tool execution context.
@@ -33,7 +33,7 @@ export async function logsTool(
     return missingSession;
   }
 
-  const events = getSessionEvents(context.sessionManager.getContext());
+  const events = getActiveSessionEvents(context.sessionManager);
   await events.ensureStarted();
 
   if (input.action === 'configure') {

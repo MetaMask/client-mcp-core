@@ -13,11 +13,11 @@ import { DriverLifecycle } from '../server/cleanup-session.js';
 import type { SessionLaunchResult } from '../server/session-manager.js';
 import { createMockSessionManager } from './test-utils/mock-factories.js';
 import { ErrorCodes } from './types/errors.js';
-import { getSessionEvents } from '../events/session-events.js';
+import { getActiveSessionEvents } from '../events/session-events.js';
 import type { ToolContext } from '../types/http.js';
 
 vi.mock('../events/session-events.js', () => ({
-  getSessionEvents: vi.fn(),
+  getActiveSessionEvents: vi.fn(),
 }));
 
 const ensureStarted = vi.fn();
@@ -41,51 +41,27 @@ describe('launchTool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     ensureStarted.mockResolvedValue(undefined);
-    vi.mocked(getSessionEvents).mockReturnValue({
+    vi.mocked(getActiveSessionEvents).mockReturnValue({
       ensureStarted,
-    } as unknown as ReturnType<typeof getSessionEvents>);
+    } as unknown as ReturnType<typeof getActiveSessionEvents>);
   });
 
   describe('session events', () => {
-    it('starts the session events of a browser session', async () => {
+    it('starts the session events of the session', async () => {
       const context = createMockContext({ hasActive: false });
-      const browserContext = {};
-      vi.mocked(context.sessionManager.getContext).mockReturnValue(
-        browserContext as ReturnType<typeof context.sessionManager.getContext>,
-      );
 
       const result = await launchTool({}, context);
 
       expect(result.ok).toBe(true);
-      expect(getSessionEvents).toHaveBeenCalledWith(browserContext);
+      expect(getActiveSessionEvents).toHaveBeenCalledWith(
+        context.sessionManager,
+      );
       expect(ensureStarted).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not start them on mobile', async () => {
-      const context = createMockContext({ hasActive: false });
-      context.sessionManager.getPlatformDriver = () =>
-        ({ getPlatform: () => 'ios' }) as unknown as NonNullable<
-          ReturnType<
-            NonNullable<typeof context.sessionManager.getPlatformDriver>
-          >
-        >;
-
-      await launchTool({ platform: 'ios' }, context);
-
-      expect(getSessionEvents).not.toHaveBeenCalled();
-    });
-
-    it('does not start them for a mobile launch input without a driver', async () => {
-      const context = createMockContext({ hasActive: false });
-
-      await launchTool({ platform: 'android' }, context);
-
-      expect(getSessionEvents).not.toHaveBeenCalled();
     });
 
     it('never fails the launch when they fail to start', async () => {
       const context = createMockContext({ hasActive: false });
-      vi.mocked(getSessionEvents).mockImplementation(() => {
+      vi.mocked(getActiveSessionEvents).mockImplementation(() => {
         throw new Error('no context');
       });
 

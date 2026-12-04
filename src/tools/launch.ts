@@ -1,7 +1,7 @@
 import type { LaunchInput, LaunchPrerequisite, LaunchResult } from './types';
 import { ErrorCodes } from './types';
 import { createToolError, createToolSuccess } from './utils.js';
-import { getSessionEvents } from '../events/session-events.js';
+import { getActiveSessionEvents } from '../events/session-events.js';
 import { cleanupSession } from '../server/cleanup-session.js';
 import type {
   ISessionManager,
@@ -56,28 +56,17 @@ function applyHermesDefaults(
 }
 
 /**
- * Starts the session event buffer of a browser session (`mm logs`,
- * `mm network`), so it records from launch on. Best-effort: a failure never
- * fails the launch, and the next `events`/`logs`/`network` call retries.
+ * Starts the session event buffer (`mm logs`, `mm network`), so it records
+ * from launch on. Best-effort: a failure never fails the launch, and the
+ * next `events`/`logs`/`network` call retries.
  *
  * @param context - The tool execution context.
- * @param input - The launch input.
  */
-async function startSessionEvents(
-  context: ToolContext,
-  input: LaunchInput,
-): Promise<void> {
+async function startSessionEvents(context: ToolContext): Promise<void> {
   try {
-    const platform =
-      context.sessionManager.getPlatformDriver?.()?.getPlatform() ??
-      input.platform ??
-      'browser';
-    if (platform !== 'browser') {
-      return;
-    }
     // `ensureStarted` is bounded (5 s) and never rejects: it does not hold
     // the launch on a slow attach, and the sources keep starting.
-    await getSessionEvents(context.sessionManager.getContext()).ensureStarted();
+    await getActiveSessionEvents(context.sessionManager).ensureStarted();
   } catch (error) {
     debugWarn('launch.session-events', error);
   }
@@ -134,7 +123,7 @@ export async function launchTool(
       });
     const { metroPort, deviceId, ...launchResult } = result;
     applyHermesDefaults(sessionManager, input, { metroPort, deviceId });
-    await startSessionEvents(context, input);
+    await startSessionEvents(context);
     const isProdMode = sessionManager.getEnvironmentMode() === 'prod';
 
     return createToolSuccess({

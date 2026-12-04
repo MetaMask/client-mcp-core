@@ -14,8 +14,6 @@ describe('isBrowserOnlyTool', () => {
     expect(isBrowserOnlyTool('wait_for_notification')).toBe(true);
     expect(isBrowserOnlyTool('clipboard')).toBe(true);
     expect(isBrowserOnlyTool('mock_network')).toBe(true);
-    expect(isBrowserOnlyTool('events')).toBe(true);
-    expect(isBrowserOnlyTool('logs')).toBe(true);
     expect(isBrowserOnlyTool('network')).toBe(true);
     expect(isBrowserOnlyTool('reload')).toBe(true);
     expect(isBrowserOnlyTool('build')).toBe(true);
@@ -38,6 +36,8 @@ describe('isBrowserOnlyTool', () => {
     expect(isBrowserOnlyTool('list_testids')).toBe(false);
     expect(isBrowserOnlyTool('accessibility_snapshot')).toBe(false);
     expect(isBrowserOnlyTool('get_text')).toBe(false);
+    expect(isBrowserOnlyTool('events')).toBe(false);
+    expect(isBrowserOnlyTool('logs')).toBe(false);
     expect(isBrowserOnlyTool('cdp')).toBe(false);
   });
 
@@ -91,6 +91,17 @@ describe('checkPlatformGate', () => {
 
   it('allows browser-only tools when no platform driver is present', () => {
     expect(checkPlatformGate('navigate', undefined)).toBeUndefined();
+  });
+
+  it.each(['events', 'logs'])('allows %s on mobile platforms', (tool) => {
+    expect(checkPlatformGate(tool, 'ios')).toBeUndefined();
+    expect(checkPlatformGate(tool, 'android')).toBeUndefined();
+  });
+
+  it('keeps network browser only', () => {
+    expect(checkPlatformGate('network', 'ios')).toMatchObject({
+      code: 'MM_TOOL_NOT_SUPPORTED_ON_PLATFORM',
+    });
   });
 
   it('blocks browser-only tools on a mobile platform', () => {

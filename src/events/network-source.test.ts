@@ -1,4 +1,3 @@
-import type { BrowserContext } from '@playwright/test';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MAX_RPC_REQUEST_BYTES } from './json-rpc.js';
@@ -75,7 +74,7 @@ async function startSource(
       },
     ),
   } as unknown as CdpManager;
-  const events = new SessionEvents({} as BrowserContext, []);
+  const events = new SessionEvents(() => manager, []);
   const source = new NetworkSource();
   const subscription = await source.start(manager, events);
   const subscribed = options as CdpSubscribeOptions;

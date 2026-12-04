@@ -2574,15 +2574,16 @@ Advanced:
   mm cdp <method> [params-json] [--timeout <ms>] [--target page|sw|hermes|android-webview] [--fresh] [--url-filter <substr>] [--metro-port <p>] [--app-id <id>]
   mm hermes-targets [--all] [--metro-port <p>] [--app-id <id>]   (mobile only)
 
-Session events (browser only; recorded from launch on, not during it):
+Session events (recorded from launch on, not during it; network: browser only):
   mm events mark      Current cursor and summary.startedAt. Take one at the
                       start of a flow; pass the cursor to logs/network.
   mm events clear [--kind console|network]
                       Empty the buffer; the cursor keeps counting.
   mm logs [--cursor <n> | --since <iso|epoch-ms>] [--limit <n>] [--grep <regex>]
                       Console errors and uncaught exceptions of every page
-                      and the Extension service worker. Oldest first; read
-                      again with the returned cursor while hasMore.
+                      and the Extension service worker (mobile: the app's
+                      Hermes runtime). Oldest first; read again with the
+                      returned cursor while hasMore.
   mm logs configure --levels <error,warning,info,log,debug>
                       Levels to record from now on (default: error).
   mm network [--cursor <n> | --since <iso|epoch-ms>] [--limit <n>] [--url <glob|text>] [--errors] [--settled]

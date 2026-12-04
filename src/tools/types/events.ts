@@ -11,13 +11,16 @@ export type EventRecordTarget = {
   /**
    * `page` (tab, popup, side panel), `sw` (Extension service worker),
    * `offscreen` (MV3 offscreen document), `iframe` (an out-of-process iframe
-   * of the offscreen document, such as a snaps iframe), or `hermes` (mobile,
-   * later).
+   * of the offscreen document, such as a snaps iframe), or `hermes` (the
+   * app's Hermes JS runtime on mobile).
    */
   kind: 'page' | 'sw' | 'offscreen' | 'iframe' | 'hermes';
-  /** The CDP target ID. Chrome can reuse a service worker's ID after a restart. */
+  /**
+   * The CDP target ID (mobile: Metro's Hermes target ID). Chrome can reuse a
+   * service worker's ID after a restart.
+   */
   id: string;
-  /** The target URL (redacted). */
+  /** The target URL (redacted). Empty for `hermes`. */
   url: string;
 };
 
@@ -86,6 +89,8 @@ export type ConsoleRecord = EventRecordBase & {
   location?: string;
   /** An uncaught exception, not a console call. */
   uncaught?: true;
+  /** Mobile: an uncaught exception React Native reported with `isFatal`. */
+  fatal?: true;
 };
 
 /** What the session records. Changed by `configure`, from then on. */

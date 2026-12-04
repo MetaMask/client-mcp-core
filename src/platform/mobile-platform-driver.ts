@@ -21,6 +21,7 @@ import type {
   AccessibilityTree,
   IPlatformDriver,
   HermesDefaults,
+  HermesEventClient,
   TargetType,
   ClickActionResult,
   ClickOptions,
@@ -233,8 +234,8 @@ export class MobilePlatformDriver implements IPlatformDriver {
    * Returns the persistent client of the session target, creating it on first
    * use. Returns undefined when the cached client was built for another
    * target: the caller then uses the one-shot path, so the client is never
-   * retargeted. The client is created without `trackContexts` and without
-   * listeners, so it never sends `Runtime.enable`.
+   * retargeted. The client is created without `trackContexts`: only the
+   * session event sources (`mm logs`) send `Runtime.enable` on it.
    *
    * @param runtime - The loaded device-mcp module.
    * @param session - This driver's Hermes session.
@@ -278,6 +279,23 @@ export class MobilePlatformDriver implements IPlatformDriver {
       return;
     }
     session.setPinnedHermesDeviceId(logicalDeviceId);
+  }
+
+  /**
+   * Returns the persistent client of the session target for session event
+   * sources (`mm logs`).
+   *
+   * @returns The client, or undefined when the cached client is for another
+   * target.
+   */
+  async getHermesEventClient(): Promise<HermesEventClient | undefined> {
+    const runtime = await loadDeviceMcp();
+    const session = await this.#getHermesSession();
+    return this.#getHermesClient(
+      runtime,
+      session,
+      this.#resolveHermesTarget(session),
+    );
   }
 
   /**
@@ -905,6 +923,15 @@ export class MobilePlatformDriver implements IPlatformDriver {
     const client = usesSessionTarget
       ? this.#getHermesClient(runtime, session, sessionTarget)
       : undefined;
+    if (client && input.method === 'Runtime.disable') {
+      return {
+        ok: false,
+        code: ErrorCodes.MM_CDP_BLOCKED,
+        message:
+          'CDP method "Runtime.disable" is refused on the session Hermes ' +
+          'connection: it would stop the console events `mm logs` records.',
+      };
+    }
 
     const outcome = client
       ? await client.send(input.method, input.params, {
