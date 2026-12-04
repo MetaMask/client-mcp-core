@@ -108,13 +108,17 @@ export type WithinScope = {
   value: string;
 };
 
+export type AccessibilityTree = {
+  nodes: A11yNodeTrimmed[];
+  refMap: Map<string, string>;
+  warnings?: string[];
+};
+
 /**
  * One snapshot of the screen: the accessibility tree, and the test IDs of the
  * same snapshot.
  */
-export type ScreenCapture = {
-  nodes: A11yNodeTrimmed[];
-  refMap: Map<string, string>;
+export type ScreenCapture = AccessibilityTree & {
   /**
    * Lists the test IDs of this snapshot (no new snapshot).
    *
@@ -228,7 +232,7 @@ export type IPlatformDriver = {
   getAccessibilityTree(
     rootSelector?: string,
     frame?: FrameSnapshotTarget,
-  ): Promise<{ nodes: A11yNodeTrimmed[]; refMap: Map<string, string> }>;
+  ): Promise<AccessibilityTree>;
 
   getTestIds(limit?: number): Promise<TestIdItem[]>;
 
