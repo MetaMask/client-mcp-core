@@ -171,7 +171,7 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
         (event.reason === 'connect' || event.reason === 'reconnect')
       ) {
         this.#target = { kind: 'hermes', id: event.target.id ?? '', url: '' };
-        this.#enable(client, events);
+        this.#installHook(client, events, true);
       }
     };
     const onDisconnected = (event: { reason: string }): void => {
@@ -237,22 +237,8 @@ export class HermesConsoleSource implements SessionEventSource<HermesEventClient
       return { unsubscribe };
     }
     this.#target = { kind: 'hermes', id: connected.target.id ?? '', url: '' };
-    this.#enable(client, events);
-    return { unsubscribe };
-  }
-
-  /**
-   * Adds the binding, enables `Runtime` and installs the hook, retrying a
-   * failure until the deadline.
-   *
-   * @param client - The Hermes client.
-   * @param events - The session's events.
-   */
-  #enable(
-    client: HermesEventClient,
-    events: SessionEvents<HermesEventClient>,
-  ): void {
     this.#installHook(client, events, true);
+    return { unsubscribe };
   }
 
   /**
