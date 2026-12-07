@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0]
+
+### Changed
+
+- feat: mm logs on mobile (Hermes console errors and uncaught exceptions) ([#142](https://github.com/MetaMask/client-mcp-core/pull/142))
+- feat: report truncated mobile trees as warnings ([#141](https://github.com/MetaMask/client-mcp-core/pull/141))
+
+### Fixed
+
+- fix: match mobile test IDs and refs exactly ([#143](https://github.com/MetaMask/client-mcp-core/pull/143))
+
 ## [0.16.1]
 
 ### Changed
@@ -225,7 +236,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - feat: initial release
 
-[Unreleased]: https://github.com/MetaMask/client-mcp-core/compare/v0.16.1...HEAD
+[Unreleased]: https://github.com/MetaMask/client-mcp-core/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/MetaMask/client-mcp-core/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/MetaMask/client-mcp-core/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/MetaMask/client-mcp-core/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/MetaMask/client-mcp-core/compare/v0.14.0...v0.15.0
