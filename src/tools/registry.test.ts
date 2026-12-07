@@ -134,8 +134,6 @@ describe('isBrowserOnlyTool', () => {
     'wait_for_notification',
     'clipboard',
     'mock_network',
-    'events',
-    'logs',
     'network',
     'reload',
     'build',
@@ -156,6 +154,8 @@ describe('isBrowserOnlyTool', () => {
     'get_text',
     'cdp',
     'hermes_targets',
+    'events',
+    'logs',
   ])('returns false for %s', (toolName) => {
     expect(isBrowserOnlyTool(toolName)).toBe(false);
   });

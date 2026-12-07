@@ -6,6 +6,7 @@ import { createMockSessionManager } from './test-utils/mock-factories.js';
 import { ErrorCodes } from './types/errors.js';
 import type { ConsoleRecord } from './types/events.js';
 import { getSessionEvents } from '../events/session-events.js';
+import type { IPlatformDriver } from '../platform/types.js';
 import type { ToolContext } from '../types/http.js';
 
 vi.mock('../platform/cdp-manager.js', () => ({
@@ -152,5 +153,36 @@ describe('logsTool', () => {
       result: { action: 'configure', config: { levels: ['error', 'warning'] } },
     });
     expect(events.config.consoleLevels).toStrictEqual(['error', 'warning']);
+  });
+});
+
+describe('logsTool on mobile', () => {
+  it('uses the mobile driver Hermes event client instead of browser context', async () => {
+    const getHermesEventClient = vi.fn().mockResolvedValue({
+      connect: vi.fn().mockResolvedValue({
+        ok: true,
+        target: { id: 'H1', logicalDeviceId: 'D', title: 'MetaMask' },
+      }),
+      send: vi.fn().mockResolvedValue({
+        ok: true,
+        result: { result: { value: 'installed' } },
+      }),
+      on: vi.fn(),
+      off: vi.fn(),
+    });
+    const sessionManager = createMockSessionManager({ hasActive: true });
+    sessionManager.getPlatformDriver = (): IPlatformDriver =>
+      ({
+        getPlatform: () => 'ios',
+        getHermesEventClient,
+      }) as unknown as IPlatformDriver;
+
+    const result = await logsTool({}, {
+      sessionManager,
+    } as unknown as ToolContext);
+
+    expect(result.ok).toBe(true);
+    expect(getHermesEventClient).toHaveBeenCalledTimes(1);
+    expect(sessionManager.getContext).not.toHaveBeenCalled();
   });
 });
