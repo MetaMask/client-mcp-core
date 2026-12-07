@@ -9,11 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.17.0]
 
-### Uncategorized
+### Changed
 
-- fix: match mobile test IDs and refs exactly ([#143](https://github.com/MetaMask/client-mcp-core/pull/143))
 - feat: mm logs on mobile (Hermes console errors and uncaught exceptions) ([#142](https://github.com/MetaMask/client-mcp-core/pull/142))
 - feat: report truncated mobile trees as warnings ([#141](https://github.com/MetaMask/client-mcp-core/pull/141))
+
+### Fixed
+
+- fix: match mobile test IDs and refs exactly ([#143](https://github.com/MetaMask/client-mcp-core/pull/143))
 
 ## [0.16.1]
 
