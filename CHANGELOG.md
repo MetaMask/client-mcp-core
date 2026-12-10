@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.18.0]
 
-### Uncategorized
+### Added
 
 - feat: accept the cancun, osaka and amsterdam hardforks when seeding contracts ([#135](https://github.com/MetaMask/client-mcp-core/pull/135))
 
