@@ -11,6 +11,7 @@ describe('sensitiveScreenReason', () => {
     ['Extension backup and confirm steps', 'recovery-phrase-chips'],
     ['Extension private key list', 'multichain-private-keyring-list'],
     ['Mobile reveal SRP', 'reveal-private-credential-screen'],
+    ['Mobile reveal SRP QR tab, fallback read', 'reveal-credential-title'],
     ['Mobile backup step', 'manual_backup_step_1-screen'],
     ['Mobile first word, fallback read', 'manual-backup-step-1-word-0'],
     ['Mobile confirm step', 'missing-words-0'],

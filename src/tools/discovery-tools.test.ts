@@ -16,7 +16,7 @@ import {
   listTestIdsTool,
 } from './discovery-tools.js';
 import { createMockSessionManager } from './test-utils/mock-factories.js';
-import type { A11yNodeTrimmed, TestIdItem } from './types';
+import type { A11yNodeTrimmed, ScreenshotInfo, TestIdItem } from './types';
 import { ErrorCodes } from './types/errors.js';
 import * as discoveryModule from './utils/discovery.js';
 import { PlaywrightPlatformDriver } from '../platform/playwright-driver.js';
@@ -476,7 +476,9 @@ describe('discovery-tools', () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.screenshot?.base64).toBe('base64data');
+        expect((result.result.screenshot as ScreenshotInfo)?.base64).toBe(
+          'base64data',
+        );
       }
     });
 
