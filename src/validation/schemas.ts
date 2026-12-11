@@ -576,8 +576,8 @@ export const withinTargetSchema = z
 
 export const clickInputSchema = targetSelectionSchema.and(
   z.object({
-    // No default: without a timeout, a browser click fails fast when the
-    // target matches no element; with one, it waits for it.
+    // No default: without a timeout, a click fails fast when the target is
+    // not there; with one, it waits for it.
     timeoutMs: z
       .number()
       .int()
@@ -585,8 +585,8 @@ export const clickInputSchema = targetSelectionSchema.and(
       .max(60000)
       .optional()
       .describe(
-        'Timeout for the whole click, in ms (default 15000). Browser: without ' +
-          'it, a target that matches no element after 2s fails at once with ' +
+        'Timeout for the whole click, in ms (default 15000). Without it, a ' +
+          'target that is not there after 2s fails at once with ' +
           'MM_TARGET_NOT_FOUND; with it, the click waits for the target to appear',
       ),
     within: withinTargetSchema.optional(),
@@ -604,13 +604,19 @@ export const clickInputSchema = targetSelectionSchema.and(
 export const typeInputSchema = targetSelectionSchema.and(
   z.object({
     text: z.string().describe('Text to type into the element'),
+    // No default: without a timeout, a mobile type fails fast when the
+    // target is not on the screen; with one, it waits for it.
     timeoutMs: z
       .number()
       .int()
       .min(0)
       .max(60000)
-      .default(15000)
-      .describe('Timeout to wait for element to become visible'),
+      .optional()
+      .describe(
+        'Timeout for the whole type, in ms (default 15000). Mobile: without ' +
+          'it, a target that is not on the screen after 2s fails at once with ' +
+          'MM_TARGET_NOT_FOUND; with it, the type waits for the target to appear',
+      ),
     within: withinTargetSchema.optional(),
     frame: frameTargetSchema.optional(),
   }),
