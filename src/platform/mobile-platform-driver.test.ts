@@ -1000,6 +1000,10 @@ describe('MobilePlatformDriver', () => {
         { failFastWhenMissing: true },
       );
 
+      expect(backend.waitForElement).toHaveBeenCalledWith(
+        { identifier: 'btn' },
+        2000,
+      );
       expect(result).toStrictEqual({ clicked: true, target: 'testId:btn' });
       expect(backend.tapElement).toHaveBeenCalledOnce();
     });
