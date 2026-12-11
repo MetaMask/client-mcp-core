@@ -914,21 +914,27 @@ describe('MobilePlatformDriver', () => {
       const backend = absentBackend();
       const driver = new MobilePlatformDriver(backend);
 
-      const error = await driver
-        .click('testId', 'missing', new Map(), 5000, undefined, undefined, {
-          failFastWhenMissing,
-        })
-        .catch((thrown: unknown) => thrown);
-
-      expect(backend.waitForElement).toHaveBeenCalledWith(
-        { identifier: 'missing' },
-        waitedMs,
-      );
-      expect(error).toMatchObject({
+      await expect(
+        driver.click(
+          'testId',
+          'missing',
+          new Map(),
+          5000,
+          undefined,
+          undefined,
+          {
+            failFastWhenMissing,
+          },
+        ),
+      ).rejects.toMatchObject({
         code: 'MM_TARGET_NOT_FOUND',
         message: `Target testId:missing is not on the screen after ${waitedMs} ms. Nothing was tapped.`,
         hint: 'Run `mm describe-screen`; pass `--timeout <ms>` to wait for a target that appears later.',
       });
+      expect(backend.waitForElement).toHaveBeenCalledWith(
+        { identifier: 'missing' },
+        waitedMs,
+      );
       expect(backend.tapElement).not.toHaveBeenCalled();
     });
 
