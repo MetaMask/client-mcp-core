@@ -5,6 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import androidLoginSnapshot from './__fixtures__/android-login-snapshot.json';
 import iosWalletHomePreorder from './__fixtures__/ios-wallet-home-preorder.json';
 import { MobilePlatformDriver } from './mobile-platform-driver.js';
+import { TargetStillPresentError } from '../tools/error-classification.js';
 
 function makeElement(overrides: Partial<UIElement> = {}): UIElement {
   return {
@@ -1146,8 +1147,14 @@ describe('MobilePlatformDriver', () => {
         const driver = new MobilePlatformDriver(backend);
         const refMap = new Map([['e1', 'label:Send|type:StaticText']]);
 
-        await driver.waitForElementGone(targetType, targetValue, refMap, 5000);
-
+        expect(
+          await driver.waitForElementGone(
+            targetType,
+            targetValue,
+            refMap,
+            5000,
+          ),
+        ).toStrictEqual({});
         expect(backend.snapshot).toHaveBeenCalledOnce();
         expect(backend.waitForElement).not.toHaveBeenCalled();
       },
@@ -1174,8 +1181,35 @@ describe('MobilePlatformDriver', () => {
       expect(backend.snapshot).toHaveBeenCalledOnce();
       await vi.advanceTimersByTimeAsync(501);
 
-      expect(await wait).toBeUndefined();
+      expect(await wait).toStrictEqual({});
       expect(backend.snapshot).toHaveBeenCalledTimes(3);
+    });
+
+    it('returns the warnings of the partial read that found the target absent', async () => {
+      const backend = createMockBackend({
+        snapshot: vi.fn().mockResolvedValue({
+          ...snapshotOf([]),
+          warnings: [
+            'ax-tree-fallback(from=axbridge,to=ax,reason=not-responding)',
+          ],
+        }),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      expect(
+        await driver.waitForElementGone(
+          'testId',
+          'account-menu',
+          new Map(),
+          5000,
+        ),
+      ).toStrictEqual({
+        warnings: [
+          expect.stringMatching(
+            /^ax-tree-fallback\(from=axbridge,to=ax,reason=not-responding\): the full read failed/u,
+          ),
+        ],
+      });
     });
 
     it('throws a timeout when the target is still on the screen', async () => {
@@ -1190,10 +1224,11 @@ describe('MobilePlatformDriver', () => {
         .catch((error: unknown) => error);
       await vi.advanceTimersByTimeAsync(1200);
 
-      expect(await wait).toStrictEqual(
-        new Error(
-          'Timeout 1200ms exceeded: testId:account-menu is still on the screen',
-        ),
+      const error = await wait;
+      expect(error).toBeInstanceOf(TargetStillPresentError);
+      expect(error).toHaveProperty(
+        'message',
+        'Timeout 1200ms exceeded: testId:account-menu is still on the screen',
       );
 
       expect(backend.snapshot).toHaveBeenCalledTimes(4);

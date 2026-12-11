@@ -17,6 +17,7 @@ import type {
   PlatformScreenshotOptions,
   PlatformType,
   ScrollToElementOutcome,
+  WaitGoneOutcome,
   WithinScope,
 } from './types.js';
 import type {
@@ -258,6 +259,7 @@ export class PlaywrightPlatformDriver implements IPlatformDriver {
    * @param refMap - Map of a11y refs to selectors.
    * @param timeoutMs - Maximum time in milliseconds.
    * @param within - Optional parent scope.
+   * @returns Nothing extra on the browser.
    */
   async waitForElementGone(
     targetType: TargetType,
@@ -265,7 +267,7 @@ export class PlaywrightPlatformDriver implements IPlatformDriver {
     refMap: Map<string, string>,
     timeoutMs: number,
     within?: WithinScope,
-  ): Promise<void> {
+  ): Promise<WaitGoneOutcome> {
     await waitForTargetGone(
       this.#getPage(),
       targetType,
@@ -274,6 +276,7 @@ export class PlaywrightPlatformDriver implements IPlatformDriver {
       timeoutMs,
       within,
     );
+    return {};
   }
 
   /**

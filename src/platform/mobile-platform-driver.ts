@@ -6,6 +6,7 @@ import type {
   HermesSessionResolved,
   HermesTarget,
   ScrollToElementResult,
+  SnapshotResult,
   UIElement,
 } from '@metamask/device-mcp';
 
@@ -31,12 +32,14 @@ import type {
   PlatformType,
   ScreenCapture,
   ScrollToElementOutcome,
+  WaitGoneOutcome,
   WithinScope,
 } from './types.js';
 import type {
   ScreenshotResult,
   ExtensionState,
 } from '../capabilities/types.js';
+import { TargetStillPresentError } from '../tools/error-classification.js';
 import type { TestIdItem, A11yNodeTrimmed } from '../tools/types/discovery.js';
 import { ErrorCodes } from '../tools/types/errors.js';
 import type {
@@ -500,6 +503,7 @@ export class MobilePlatformDriver implements IPlatformDriver {
    * @param refMap - Map of a11y refs to stable identifiers.
    * @param timeoutMs - Maximum wait time in milliseconds.
    * @param within - Must be undefined — scoped search is not supported on mobile.
+   * @returns The warnings of the snapshot that found the target absent.
    */
   async waitForElementGone(
     targetType: TargetType,
@@ -507,16 +511,23 @@ export class MobilePlatformDriver implements IPlatformDriver {
     refMap: Map<string, string>,
     timeoutMs: number,
     within?: WithinScope,
-  ): Promise<void> {
+  ): Promise<WaitGoneOutcome> {
     rejectWithinScope(within);
     const query = resolveTargetToQuery(targetType, targetValue, refMap);
     const { findElement } = await loadDeviceMcp();
     const deadline = Date.now() + timeoutMs;
-    while (findElement((await this.#backend.snapshot()).hierarchy, query)) {
+    for (;;) {
+      const snapshot = await this.#backend.snapshot();
+      if (!findElement(snapshot.hierarchy, query)) {
+        const warnings = warningsOf(snapshot);
+        return warnings ? { warnings } : {};
+      }
       const remaining = deadline - Date.now();
       if (remaining <= 0) {
-        throw new Error(
-          `Timeout ${timeoutMs}ms exceeded: ${targetType}:${targetValue} is still on the screen`,
+        throw new TargetStillPresentError(
+          timeoutMs,
+          `${targetType}:${targetValue}`,
+          'screen',
         );
       }
       await new Promise((resolve) =>
@@ -619,9 +630,7 @@ export class MobilePlatformDriver implements IPlatformDriver {
         excludeDevOverlay: this.#excludeDevOverlay,
       }),
       viewport: viewportFromHierarchy(snapshot.hierarchy, platform),
-      warnings: snapshot.warnings?.length
-        ? snapshot.warnings.map(withAdvice)
-        : undefined,
+      warnings: warningsOf(snapshot),
     };
   }
 
@@ -1366,6 +1375,16 @@ const WARNING_ADVICE: Record<string, string> = {
 function withAdvice(warning: string): string {
   const advice = WARNING_ADVICE[warning.split('(', 1)[0] ?? ''];
   return advice ? `${warning}: ${advice}` : warning;
+}
+
+/**
+ * @param snapshot - A device snapshot.
+ * @returns Its warnings with their advice, or undefined when it has none.
+ */
+function warningsOf(snapshot: SnapshotResult): string[] | undefined {
+  return snapshot.warnings?.length
+    ? snapshot.warnings.map(withAdvice)
+    : undefined;
 }
 
 const BOUNDS_REF_PREFIX = 'bounds:';

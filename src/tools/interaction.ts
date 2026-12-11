@@ -273,15 +273,26 @@ export async function waitForTool(
   const { targetType, targetValue } = validated.target;
   const target = `${targetType}:${targetValue}`;
 
+  const args = [
+    targetType,
+    targetValue,
+    context.refMap,
+    timeoutMs,
+    validated.within,
+  ] as const;
+
   try {
-    await validated.driver[
-      input.gone ? 'waitForElementGone' : 'waitForElement'
-    ](targetType, targetValue, context.refMap, timeoutMs, validated.within);
-    return createToolSuccess(
-      input.gone
-        ? { found: false, gone: true, target }
-        : { found: true, target },
-    );
+    if (input.gone) {
+      const { warnings } = await validated.driver.waitForElementGone(...args);
+      return createToolSuccess({
+        found: false,
+        gone: true,
+        target,
+        ...(warnings === undefined ? {} : { warnings }),
+      });
+    }
+    await validated.driver.waitForElement(...args);
+    return createToolSuccess({ found: true, target });
   } catch (error) {
     const errorInfo = classifyWaitError(error);
     return createToolError(errorInfo.code, errorInfo.message, errorInfo.hint);

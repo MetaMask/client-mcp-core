@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 
+import { classifyWaitError } from '../error-classification.js';
 import type { RawA11yNode } from '../types';
 import { TESTID_COLLECT_TIMEOUT_MS } from './constants.js';
 import {
@@ -27,6 +28,7 @@ import {
 } from './discovery.js';
 import { collectTestIdsInPage } from './in-page.js';
 import type { InPageTestIdItem } from './in-page.js';
+import { ErrorCodes } from '../types/errors.js';
 
 type MockAXProperty = {
   name: string;
@@ -2957,9 +2959,10 @@ describe('waitForTarget', () => {
 
 describe('waitForTargetGone', () => {
   /**
+   * @param waitError - What every `waitFor` rejects with, if anything.
    * @returns A page whose locators record their selector chain and waits.
    */
-  function createChainPage() {
+  function createChainPage(waitError?: Error) {
     const waits: { selector: string; options: unknown }[] = [];
     type ChainLocator = { selector: string };
     const chain = (selector: string): ChainLocator =>
@@ -2971,6 +2974,9 @@ describe('waitForTargetGone', () => {
         first: () => chain(`${selector} >> nth=0`),
         waitFor: async (options: unknown) => {
           waits.push({ selector, options });
+          if (waitError) {
+            throw waitError;
+          }
         },
       }) as ChainLocator;
     const page = { locator: chain } as unknown as Page;
@@ -3019,6 +3025,36 @@ describe('waitForTargetGone', () => {
       ]);
     },
   );
+
+  it('reports a target still visible at the timeout as MM_WAIT_TIMEOUT, even when its text reads "not found"', async () => {
+    const timeout = new Error(
+      'locator.waitFor: Timeout 3000ms exceeded.\nCall log:\n  - locator resolved to visible <div class="toast">Token not found</div>',
+    );
+    timeout.name = 'TimeoutError';
+    const { page } = createChainPage(timeout);
+
+    const error = await waitForTargetGone(
+      page,
+      'selector',
+      '.toast',
+      new Map(),
+      3000,
+    ).catch((caught: unknown) => caught);
+
+    expect(classifyWaitError(error)).toStrictEqual({
+      code: ErrorCodes.MM_WAIT_TIMEOUT,
+      message: 'Timeout 3000ms exceeded: selector:.toast is still on the page',
+    });
+  });
+
+  it('rethrows other errors', async () => {
+    const closed = new Error('Target page, context or browser has been closed');
+    const { page } = createChainPage(closed);
+
+    await expect(
+      waitForTargetGone(page, 'testId', 'toast', new Map(), 3000),
+    ).rejects.toBe(closed);
+  });
 });
 
 describe('parseAriaSnapshotYaml', () => {

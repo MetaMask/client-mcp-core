@@ -30,6 +30,7 @@ import {
   describeTextFingerprint,
 } from './ref-fingerprint.js';
 import { debugWarn } from '../../utils';
+import { TargetStillPresentError } from '../error-classification.js';
 import type {
   TestIdItem,
   A11yNodeTrimmed,
@@ -2065,10 +2066,21 @@ export async function waitForTargetGone(
           scope.locator('*'),
         )
       : resolveTargetScoped(scope, targetType, targetValue, refMap);
-  // Not strict: a target with several elements (skeleton rows) is gone when
-  // none of them is visible.
-  await locator
-    .locator('visible=true')
-    .first()
-    .waitFor({ state: 'hidden', timeout: timeoutMs });
+  try {
+    // Not strict: a target with several elements (skeleton rows) is gone
+    // when none of them is visible.
+    await locator
+      .locator('visible=true')
+      .first()
+      .waitFor({ state: 'hidden', timeout: timeoutMs });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new TargetStillPresentError(
+        timeoutMs,
+        `${targetType}:${targetValue}`,
+        'page',
+      );
+    }
+    throw error;
+  }
 }

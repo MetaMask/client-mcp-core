@@ -659,14 +659,15 @@ describe('PlaywrightPlatformDriver', () => {
       const refMap = new Map();
       const within = { type: 'testId', value: 'list' } as const;
 
-      await createDriver().waitForElementGone(
-        'testId',
-        'toast',
-        refMap,
-        5000,
-        within,
-      );
-
+      expect(
+        await createDriver().waitForElementGone(
+          'testId',
+          'toast',
+          refMap,
+          5000,
+          within,
+        ),
+      ).toStrictEqual({});
       expect(discoveryModule.waitForTargetGone).toHaveBeenCalledWith(
         expect.anything(),
         'testId',
