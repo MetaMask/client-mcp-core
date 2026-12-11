@@ -366,6 +366,45 @@ describe('discovery-tools', () => {
       });
     });
 
+    it('includes the mobile coordinate space of the screenshot', async () => {
+      const context = createMockContext();
+
+      vi.spyOn(discoveryModule, 'collectTestIds').mockResolvedValue([]);
+      vi.spyOn(discoveryModule, 'collectTrimmedA11ySnapshot').mockResolvedValue(
+        {
+          nodes: [],
+          refMap: new Map(),
+        },
+      );
+      vi.mocked(context.sessionManager.screenshot).mockResolvedValue({
+        path: '/path/to/mobile-screenshot.png',
+        base64: '',
+        width: 920,
+        height: 2000,
+        pointWidth: 402,
+        pointHeight: 874,
+        scale: 2.29,
+      });
+
+      const result = await describeScreenTool(
+        { includeScreenshot: true },
+        context,
+      );
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.result.screenshot).toStrictEqual({
+          path: '/path/to/mobile-screenshot.png',
+          width: 920,
+          height: 2000,
+          pointWidth: 402,
+          pointHeight: 874,
+          scale: 2.29,
+          base64: null,
+        });
+      }
+    });
+
     it('omits unavailable screenshot dimensions', async () => {
       const context = createMockContext();
 

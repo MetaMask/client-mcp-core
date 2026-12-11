@@ -335,6 +335,8 @@ mm screenshot [--name <name>] [--selector <css>] [--timeout <ms>] [--frame <ifra
 
 Returns: file path, dimensions.
 
+On mobile it also returns `pointWidth` × `pointHeight` and `scale`. `tap-coordinates` uses `bounds` units (`pointWidth` × `pointHeight`), not image pixels: for a point found in the image, divide its pixel position by `scale` (for example, image pixel (603, 1290) at `scale` 3 is `mm tap-coordinates 201 430`). `describe-screen --screenshot` returns the same fields.
+
 ### Element Interaction
 
 All interaction commands accept an element reference from `describe-screen`.
@@ -901,7 +903,7 @@ Long-presses the target element (default press duration is the driver's default)
 
 #### `mm tap-coordinates <x> <y>`
 
-Taps raw screen coordinates. Prefer element targeting when possible.
+Taps raw screen coordinates, in `bounds` units (iOS points, Android pixels). Prefer element targeting when possible. For a position read from a screenshot, divide it by the screenshot's `scale` first (see `mm screenshot`).
 
 #### `mm dismiss-keyboard`
 

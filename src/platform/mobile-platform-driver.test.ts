@@ -1,6 +1,17 @@
 import { findElement, TargetObscuredError } from '@metamask/device-mcp';
 import type { DeviceBackend, UIElement } from '@metamask/device-mcp';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  afterAll,
+  afterEach,
+  beforeAll,
+} from 'vitest';
 
 import androidLoginSnapshot from './__fixtures__/android-login-snapshot.json';
 import iosWalletHomePreorder from './__fixtures__/ios-wallet-home-preorder.json';
@@ -2133,6 +2144,114 @@ describe('MobilePlatformDriver', () => {
       const result = await driver.screenshot({ name: 'my-screen' });
 
       expect(result.path).toBe('my-screen.png');
+    });
+
+    describe('coordinate space', () => {
+      // The PNG signature and the start of the IHDR chunk: enough for the size.
+      const pngHeader = Buffer.alloc(24);
+      pngHeader.write('\x89PNG\r\n\x1a\n', 0, 'latin1');
+      pngHeader.writeUInt32BE(13, 8);
+      pngHeader.write('IHDR', 12, 'ascii');
+      pngHeader.writeUInt32BE(920, 16);
+      pngHeader.writeUInt32BE(2000, 20);
+
+      let dir: string;
+
+      beforeAll(async () => {
+        dir = await mkdtemp(join(tmpdir(), 'mm-screenshot-'));
+      });
+
+      afterAll(async () => {
+        await rm(dir, { recursive: true, force: true });
+      });
+
+      /**
+       * @param name - The file name.
+       * @param image - The file bytes.
+       * @returns The file path.
+       */
+      async function writeScreenshot(
+        name: string,
+        image: Buffer,
+      ): Promise<string> {
+        const file = join(dir, name);
+        await writeFile(file, image);
+        return file;
+      }
+
+      it.each([
+        ['the file', false],
+        ['the base64 data', true],
+      ])(
+        'reads the pixel size from %s and the point size from the window',
+        async (_source, includeBase64) => {
+          const file = await writeScreenshot('ok.png', pngHeader);
+          const backend = createMockBackend({
+            screenshot: vi.fn().mockResolvedValue({
+              data: includeBase64 ? pngHeader.toString('base64') : undefined,
+              format: 'png',
+              path: includeBase64 ? '/missing/screenshot.png' : file,
+            }),
+            getWindowSize: vi
+              .fn()
+              .mockResolvedValue({ width: 402, height: 874 }),
+          });
+          const driver = new MobilePlatformDriver(backend);
+
+          const result = await driver.screenshot({
+            name: 'shot',
+            includeBase64,
+          });
+
+          expect(result).toMatchObject({
+            width: 920,
+            height: 2000,
+            pointWidth: 402,
+            pointHeight: 874,
+            scale: 2.29,
+          });
+        },
+      );
+
+      it('returns the pixel size only when the window size cannot be read', async () => {
+        const backend = createMockBackend({
+          screenshot: vi.fn().mockResolvedValue({
+            format: 'png',
+            path: await writeScreenshot('ok.png', pngHeader),
+          }),
+          getWindowSize: vi.fn().mockRejectedValue(new Error('no device')),
+        });
+        const driver = new MobilePlatformDriver(backend);
+
+        const result = await driver.screenshot({ name: 'shot' });
+
+        expect(result).toStrictEqual({
+          path: expect.any(String),
+          base64: '',
+          width: 920,
+          height: 2000,
+        });
+      });
+
+      it('returns the point size only when the image header cannot be read', async () => {
+        const backend = createMockBackend({
+          screenshot: vi.fn().mockResolvedValue({
+            format: 'png',
+            path: await writeScreenshot('bad.png', Buffer.from('not a png')),
+          }),
+          getWindowSize: vi.fn().mockResolvedValue({ width: 402, height: 874 }),
+        });
+        const driver = new MobilePlatformDriver(backend);
+
+        const result = await driver.screenshot({ name: 'shot' });
+
+        expect(result).toStrictEqual({
+          path: expect.any(String),
+          base64: '',
+          pointWidth: 402,
+          pointHeight: 874,
+        });
+      });
     });
   });
 
