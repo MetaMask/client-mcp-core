@@ -75,6 +75,9 @@ export type ScreenshotInfo = {
   path: string;
   width?: number;
   height?: number;
+  pointWidth?: number;
+  pointHeight?: number;
+  scale?: number;
   base64?: string | null;
 } | null;
 
@@ -95,6 +98,9 @@ export type ScreenshotToolResult = {
   path: string;
   width?: number;
   height?: number;
+  pointWidth?: number;
+  pointHeight?: number;
+  scale?: number;
   base64?: string;
 };
 

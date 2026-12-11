@@ -8,6 +8,7 @@ import type {
   ScrollToElementResult,
   UIElement,
 } from '@metamask/device-mcp';
+import * as fs from 'node:fs/promises';
 
 import type { DeviceMcpRuntime } from './device-mcp-runtime.js';
 import { loadDeviceMcp } from './device-mcp-runtime.js';
@@ -609,11 +610,11 @@ export class MobilePlatformDriver implements IPlatformDriver {
 
   /**
    * The device window size, read from the backend once per driver (a device
-   * round trip: `idb describe` / `adb shell wm size`). Only used when a
-   * snapshot has no top-level frame to read the viewport from. A failed read
-   * is not cached. The cached size is never invalidated, so after a rotation
-   * it keeps the old orientation; snapshots with root frames (all idb and
-   * adb snapshots seen so far) do not use it.
+   * round trip: `idb describe` / `adb shell wm size`). Used for the screenshot
+   * point size, and when a snapshot has no top-level frame to read the
+   * viewport from. A failed read is not cached. The cached size is never
+   * invalidated, so after a rotation it keeps the old orientation; snapshots
+   * with root frames (all idb and adb snapshots seen so far) do not use it.
    *
    * @returns The window size, or undefined when the backend cannot read it.
    */
@@ -631,7 +632,8 @@ export class MobilePlatformDriver implements IPlatformDriver {
 
   /**
    * @param options - Screenshot options.
-   * @returns Screenshot result with the path and optional base64 data.
+   * @returns Screenshot result with the path, optional base64 data, the image
+   * size in pixels and the window size in tap units.
    */
   async screenshot(
     options: PlatformScreenshotOptions,
@@ -640,9 +642,22 @@ export class MobilePlatformDriver implements IPlatformDriver {
     const result = await this.#backend.screenshot(undefined, {
       encode: includeBase64,
     });
+    const path = result.path ?? `${options.name}.${result.format}`;
+    const image = pngSize(
+      result.data === undefined
+        ? await fs.readFile(path).catch(() => undefined)
+        : Buffer.from(result.data, 'base64'),
+    );
+    const points = await this.#cachedWindowSize();
     return {
-      path: result.path ?? `${options.name}.${result.format}`,
+      path,
       base64: result.data ?? '',
+      ...image,
+      ...(points && { pointWidth: points.width, pointHeight: points.height }),
+      ...(image &&
+        points && {
+          scale: Math.round((image.width / points.width) * 100) / 100,
+        }),
     };
   }
 
@@ -1601,6 +1616,18 @@ function isWithinViewport(
   const intersectsY =
     Math.min(frame.y + frame.height, viewport.height) > Math.max(frame.y, 0);
   return intersectsX && intersectsY;
+}
+
+/**
+ * @param png - The image bytes.
+ * @returns The width and height from the PNG `IHDR` header, or undefined when
+ * the bytes are not a PNG.
+ */
+function pngSize(png: Buffer | undefined): Viewport | undefined {
+  if (png?.toString('ascii', 12, 16) !== 'IHDR') {
+    return undefined;
+  }
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 }
 
 /**
