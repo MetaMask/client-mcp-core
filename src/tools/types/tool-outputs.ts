@@ -87,8 +87,14 @@ export type DescribeScreenResult = {
   a11y: {
     nodes: A11yNodeTrimmed[];
   };
-  screenshot: ScreenshotInfo;
+  screenshot: ScreenshotInfo | ScreenshotWithheld;
   warnings?: string[];
+};
+
+/** No screenshot was taken: the screen can show a secret. */
+export type ScreenshotWithheld = {
+  withheld: true;
+  reason: string;
 };
 
 export type ScreenshotToolResult = {

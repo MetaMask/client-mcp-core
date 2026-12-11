@@ -335,6 +335,8 @@ mm screenshot [--name <name>] [--selector <css>] [--timeout <ms>] [--frame <ifra
 
 Returns: file path, dimensions.
 
+On a screen that can show a Secret Recovery Phrase or private key (reveal SRP, onboarding backup, private key list), `screenshot` takes no picture and returns `{ "withheld": true, "reason": "..." }`, and `describe-screen` and observations keep refs and test IDs but blank every label and value (warning `sensitive-screen`). Navigate away by test ID or ref.
+
 ### Element Interaction
 
 All interaction commands accept an element reference from `describe-screen`.

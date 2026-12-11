@@ -1777,6 +1777,46 @@ describe('observation compaction in HTTP responses', () => {
     expect(body.observations?.a11y.nodes).toHaveLength(3);
   });
 
+  it('drops the labels and values of an observation of a sensitive screen', async () => {
+    const { collectTestIds, collectTrimmedA11ySnapshot } =
+      await import('../tools/utils/discovery.js');
+    vi.mocked(collectTestIds).mockResolvedValueOnce([
+      {
+        testId: 'recovery-phrase-chips',
+        tag: 'element',
+        text: '1.test2.junk',
+        visible: true,
+      },
+    ]);
+    vi.mocked(collectTrimmedA11ySnapshot).mockResolvedValueOnce({
+      nodes: [
+        { ref: 'e1', role: 'generic', name: 'test', textContent: '1.test' },
+      ],
+      refMap: new Map([['e1', 'text="test"']]),
+    });
+
+    const res = await httpRequest(`http://127.0.0.1:${state.port}/tool/click`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ a11yRef: 'e1' }),
+    });
+    const body = (await res.json()) as {
+      observations: {
+        testIds: unknown[];
+        a11y: { nodes: unknown[] };
+        warnings: string[];
+      };
+    };
+
+    expect(body.observations.testIds).toStrictEqual([
+      { testId: 'recovery-phrase-chips', tag: 'element', visible: true },
+    ]);
+    expect(body.observations.a11y.nodes).toStrictEqual([
+      { ref: 'e1', role: 'generic', name: '' },
+    ]);
+    expect(body.observations.warnings[0]).toMatch(/^sensitive-screen: /u);
+  });
+
   it('first mutation returns a full compact observation when no baseline exists', async () => {
     const res = await httpRequest(`http://127.0.0.1:${state.port}/tool/click`, {
       method: 'POST',

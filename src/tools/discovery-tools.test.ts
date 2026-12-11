@@ -366,6 +366,60 @@ describe('discovery-tools', () => {
       });
     });
 
+    it('drops the words of a sensitive screen, keeps its refs, and takes no screenshot', async () => {
+      const context = createMockContext();
+      vi.spyOn(discoveryModule, 'collectTestIds').mockResolvedValue([
+        {
+          testId: 'recovery-phrase-chips',
+          tag: 'element',
+          text: '1.test2.junk',
+          visible: true,
+        },
+      ]);
+      const refMap = new Map([['e1', 'text="test"']]);
+      vi.spyOn(discoveryModule, 'collectTrimmedA11ySnapshot').mockResolvedValue(
+        {
+          nodes: [
+            {
+              ref: 'e1',
+              role: 'generic',
+              name: 'test',
+              testId: 'recovery-phrase-chip-0',
+              textContent: '1.test',
+            },
+          ],
+          refMap,
+        },
+      );
+
+      const result = await describeScreenTool(
+        { includeScreenshot: true },
+        context,
+      );
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.result.testIds.items).toStrictEqual([
+          { testId: 'recovery-phrase-chips', tag: 'element', visible: true },
+        ]);
+        expect(result.result.a11y.nodes).toStrictEqual([
+          {
+            ref: 'e1',
+            role: 'generic',
+            name: '',
+            testId: 'recovery-phrase-chip-0',
+          },
+        ]);
+        expect(result.result.screenshot).toStrictEqual({
+          withheld: true,
+          reason:
+            'the screen can show a Secret Recovery Phrase or private key (test ID recovery-phrase-chips)',
+        });
+      }
+      expect(context.sessionManager.setRefMap).toHaveBeenCalledWith(refMap);
+      expect(context.sessionManager.screenshot).not.toHaveBeenCalled();
+    });
+
     it('omits unavailable screenshot dimensions', async () => {
       const context = createMockContext();
 

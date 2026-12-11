@@ -504,6 +504,41 @@ describe('screenshotTool', () => {
     });
   });
 
+  describe('sensitive screens', () => {
+    it('withholds the screenshot of a screen that can show a secret, and takes none', async () => {
+      const context = createMockContext();
+      vi.spyOn(context.driver as any, 'getTestIds').mockResolvedValue([
+        { testId: 'reveal-seed-tabs-container', tag: 'div', visible: true },
+      ]);
+      const screenshot = vi.spyOn(context.driver as any, 'screenshot');
+
+      const result = await screenshotTool({ name: 'srp' }, context);
+
+      expect(result).toStrictEqual({
+        ok: true,
+        result: {
+          withheld: true,
+          reason:
+            'the screen can show a Secret Recovery Phrase or private key (test ID reveal-seed-tabs-container)',
+        },
+      });
+      expect(screenshot).not.toHaveBeenCalled();
+    });
+
+    it('takes no screenshot when the screen cannot be read', async () => {
+      const context = createMockContext();
+      vi.spyOn(context.driver as any, 'getTestIds').mockRejectedValue(
+        new Error('snapshot failed'),
+      );
+      const screenshot = vi.spyOn(context.driver as any, 'screenshot');
+
+      const result = await screenshotTool({ name: 'unread' }, context);
+
+      expect(result.ok).toBe(false);
+      expect(screenshot).not.toHaveBeenCalled();
+    });
+  });
+
   describe('error handling', () => {
     it('generates default name when not provided', async () => {
       const context = createMockContext();
