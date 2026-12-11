@@ -5,6 +5,7 @@ import {
   accessibilitySnapshotTool,
   describeScreenTool,
 } from './discovery-tools.js';
+import { TargetStillPresentError } from './error-classification.js';
 import {
   clickTool,
   getTextTool,
@@ -29,6 +30,7 @@ function createMockDriver(
       textLength: 5,
     }),
     waitForElement: vi.fn().mockResolvedValue(undefined),
+    waitForElementGone: vi.fn().mockResolvedValue({}),
     getText: vi
       .fn()
       .mockResolvedValue({ text: 'hello', target: 'testId:el', length: 5 }),
@@ -294,6 +296,70 @@ describe('tool delegation to context.driver', () => {
 
       expect(result.ok).toBe(true);
       expect(driver.waitForElement).toHaveBeenCalledOnce();
+    });
+
+    it('waitForTool with gone delegates to driver.waitForElementGone', async () => {
+      const driver = createMockDriver();
+      const context = createContextWithDriver(driver);
+
+      const result = await waitForTool(
+        { testId: 'spinner', gone: true, timeoutMs: 3000 },
+        context,
+      );
+
+      expect(result).toMatchObject({
+        ok: true,
+        result: { found: false, gone: true, target: 'testId:spinner' },
+      });
+      expect(driver.waitForElementGone).toHaveBeenCalledWith(
+        'testId',
+        'spinner',
+        context.refMap,
+        3000,
+        undefined,
+      );
+      expect(driver.waitForElement).not.toHaveBeenCalled();
+    });
+
+    it('waitForTool with gone returns the warnings of a partial read', async () => {
+      const warnings = ['ax-tree-fallback(from=axbridge,to=ax): …'];
+      const driver = createMockDriver({
+        waitForElementGone: vi.fn().mockResolvedValue({ warnings }),
+      });
+
+      const result = await waitForTool(
+        { testId: 'spinner', gone: true },
+        createContextWithDriver(driver),
+      );
+
+      expect(result).toMatchObject({
+        ok: true,
+        result: { found: false, gone: true, warnings },
+      });
+    });
+
+    it('waitForTool with gone maps a target still there to MM_WAIT_TIMEOUT', async () => {
+      const driver = createMockDriver({
+        waitForElementGone: vi
+          .fn()
+          .mockRejectedValue(
+            new TargetStillPresentError(
+              3000,
+              'testId:Token not found',
+              'screen',
+            ),
+          ),
+      });
+
+      const result = await waitForTool(
+        { testId: 'Token not found', gone: true },
+        createContextWithDriver(driver),
+      );
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: ErrorCodes.MM_WAIT_TIMEOUT },
+      });
     });
 
     it('getTextTool delegates to driver.getText', async () => {

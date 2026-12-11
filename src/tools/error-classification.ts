@@ -80,6 +80,25 @@ export function isPageClosedError(error: unknown): boolean {
 }
 
 /**
+ * `wait_for` with `gone`: the target is still there at the timeout. A class,
+ * not a message pattern: the target (for example `text=Token not found`) can
+ * contain "not found".
+ */
+export class TargetStillPresentError extends Error {
+  /**
+   * @param timeoutMs - The timeout that expired.
+   * @param target - The target, as `<type>:<value>`.
+   * @param where - `page` (browser) or `screen` (mobile).
+   */
+  constructor(timeoutMs: number, target: string, where: 'page' | 'screen') {
+    super(
+      `Timeout ${timeoutMs}ms exceeded: ${target} is still on the ${where}`,
+    );
+    this.name = 'TargetStillPresentError';
+  }
+}
+
+/**
  * Reads the mobile driver's `MobileRefError`, which already carries the
  * agent-facing code and its own hint.
  *
@@ -120,6 +139,10 @@ export function classifyInteractionError(
   const refError = readTargetRefError(error);
   if (refError) {
     return refError;
+  }
+
+  if (error instanceof TargetStillPresentError) {
+    return { code: ErrorCodes.MM_WAIT_TIMEOUT, message };
   }
 
   // Typed device-mcp errors first: their messages can contain "not found"

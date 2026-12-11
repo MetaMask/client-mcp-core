@@ -953,17 +953,23 @@ export async function routeCommand(
       break;
     }
     case 'wait-for': {
-      const waitTarget = getPositionalTarget(args);
+      const waitArgs = args.filter((arg) => arg !== '--gone');
+      const waitTarget = getPositionalTarget(waitArgs);
       if (
         !waitTarget &&
         !args.includes('--selector') &&
         !args.includes('--testid')
       ) {
         failUsage(
-          'Usage: mm wait-for <ref> [--timeout <ms>] [--selector <css>] [--testid <id>] [--within <scope>] [--frame <iframe>]',
+          'Usage: mm wait-for <ref> [--gone] [--timeout <ms>] [--selector <css>] [--testid <id>] [--within <scope>] [--frame <iframe>]',
         );
       }
-      await sendInteractionRequest(daemon, '/tool/wait_for', args);
+      await sendInteractionRequest(
+        daemon,
+        '/tool/wait_for',
+        waitArgs,
+        args.includes('--gone') ? { gone: true } : undefined,
+      );
       break;
     }
     case 'navigate':
@@ -2535,7 +2541,8 @@ Interaction:
                       --frame lists only that iframe. --frame <iframe> on
                       actions targets a --testid or --selector inside it.
   mm screenshot [--name <name>] [--selector <css>] [--timeout <ms>] [--frame <iframe>]
-  mm wait-for <ref> [--timeout <ms>] [--selector <css>] [--testid <id>] [--within <scope>] [--frame <iframe>]
+  mm wait-for <ref> [--gone] [--timeout <ms>] [--selector <css>] [--testid <id>] [--within <scope>] [--frame <iframe>]
+                      --gone waits until the element is absent or hidden.
   mm wait-for-notification [--timeout <ms>]
   mm scroll-to-element <ref> [--selector <css>] [--testid <id>] [--timeout <ms>] [--within <scope>] [--direction up|down] [--maxAttempts <n>]
   mm clipboard <read|write> [text]

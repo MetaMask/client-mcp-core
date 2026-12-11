@@ -70,6 +70,11 @@ export type ScrollToElementOutcome = {
   bounds?: { x: number; y: number; width: number; height: number };
 };
 
+/** Mobile: the warnings of the device read that found the target absent. */
+export type WaitGoneOutcome = {
+  warnings?: string[];
+};
+
 export type GetTextActionResult = {
   text: string;
   target: string;
@@ -188,6 +193,14 @@ export type IPlatformDriver = {
     timeoutMs: number,
     within?: WithinScope,
   ): Promise<void>;
+
+  waitForElementGone(
+    targetType: TargetType,
+    targetValue: string,
+    refMap: Map<string, string>,
+    timeoutMs: number,
+    within?: WithinScope,
+  ): Promise<WaitGoneOutcome>;
 
   getText(
     targetType: TargetType,

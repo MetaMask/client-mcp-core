@@ -625,6 +625,14 @@ export const waitForInputSchema = targetSelectionSchema.and(
       .max(120000)
       .default(15000)
       .describe('Timeout to wait for element'),
+    gone: z
+      .boolean()
+      .optional()
+      .describe(
+        'Wait until the element is absent (not on the screen, or hidden) ' +
+          'instead of visible. Fails with MM_WAIT_TIMEOUT when it is still ' +
+          'there at the timeout',
+      ),
     within: withinTargetSchema.optional(),
     frame: frameTargetSchema.optional(),
   }),

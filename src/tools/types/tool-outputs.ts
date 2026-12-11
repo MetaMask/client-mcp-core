@@ -125,7 +125,14 @@ export type TypeResult = {
 
 export type WaitForResult = {
   found: boolean;
+  /** The call waited for the target to be absent, and it is. */
+  gone?: true;
   target: string;
+  /**
+   * Mobile, with `gone`: the device read that found the target absent was
+   * partial, so the target may only be missing from that read.
+   */
+  warnings?: string[];
 };
 
 export type GetTextResult = {

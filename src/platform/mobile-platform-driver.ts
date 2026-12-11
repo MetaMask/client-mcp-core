@@ -6,6 +6,7 @@ import type {
   HermesSessionResolved,
   HermesTarget,
   ScrollToElementResult,
+  SnapshotResult,
   UIElement,
 } from '@metamask/device-mcp';
 
@@ -31,12 +32,14 @@ import type {
   PlatformType,
   ScreenCapture,
   ScrollToElementOutcome,
+  WaitGoneOutcome,
   WithinScope,
 } from './types.js';
 import type {
   ScreenshotResult,
   ExtensionState,
 } from '../capabilities/types.js';
+import { TargetStillPresentError } from '../tools/error-classification.js';
 import type { TestIdItem, A11yNodeTrimmed } from '../tools/types/discovery.js';
 import { ErrorCodes } from '../tools/types/errors.js';
 import type {
@@ -55,6 +58,8 @@ import { OBSERVATION_TESTID_LIMIT } from '../tools/utils/constants.js';
 const DEFAULT_BUNDLE_ID = 'io.metamask';
 const APPIUM_STATE_RUNNING_IN_FOREGROUND = '4';
 const HERMES_DISCOVERY_TIMEOUT_MS = 10_000;
+// The poll interval of device-mcp's `waitForElement`.
+const GONE_POLL_INTERVAL_MS = 500;
 const HERMES_MULTIPLE_DEVICES_CODE = 'HERMES_MULTIPLE_DEVICES';
 // device-mcp returns this code for its destructive-method blocklist
 // (Runtime.terminateExecution, Inspector.detached); mirror it to MM_CDP_BLOCKED
@@ -490,6 +495,48 @@ export class MobilePlatformDriver implements IPlatformDriver {
   }
 
   /**
+   * Polls device snapshots until no element matches the target, with the
+   * same matching rule as `waitForElement`.
+   *
+   * @param targetType - Target identifier type.
+   * @param targetValue - Target value for element lookup.
+   * @param refMap - Map of a11y refs to stable identifiers.
+   * @param timeoutMs - Maximum wait time in milliseconds.
+   * @param within - Must be undefined — scoped search is not supported on mobile.
+   * @returns The warnings of the snapshot that found the target absent.
+   */
+  async waitForElementGone(
+    targetType: TargetType,
+    targetValue: string,
+    refMap: Map<string, string>,
+    timeoutMs: number,
+    within?: WithinScope,
+  ): Promise<WaitGoneOutcome> {
+    rejectWithinScope(within);
+    const query = resolveTargetToQuery(targetType, targetValue, refMap);
+    const { findElement } = await loadDeviceMcp();
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const snapshot = await this.#backend.snapshot();
+      if (!findElement(snapshot.hierarchy, query)) {
+        const warnings = warningsOf(snapshot);
+        return warnings ? { warnings } : {};
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new TargetStillPresentError(
+          timeoutMs,
+          `${targetType}:${targetValue}`,
+          'screen',
+        );
+      }
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(GONE_POLL_INTERVAL_MS, remaining)),
+      );
+    }
+  }
+
+  /**
    * @param targetType - Target identifier type.
    * @param targetValue - Target value for element lookup.
    * @param refMap - Map of a11y refs to stable identifiers.
@@ -583,9 +630,7 @@ export class MobilePlatformDriver implements IPlatformDriver {
         excludeDevOverlay: this.#excludeDevOverlay,
       }),
       viewport: viewportFromHierarchy(snapshot.hierarchy, platform),
-      warnings: snapshot.warnings?.length
-        ? snapshot.warnings.map(withAdvice)
-        : undefined,
+      warnings: warningsOf(snapshot),
     };
   }
 
@@ -1330,6 +1375,16 @@ const WARNING_ADVICE: Record<string, string> = {
 function withAdvice(warning: string): string {
   const advice = WARNING_ADVICE[warning.split('(', 1)[0] ?? ''];
   return advice ? `${warning}: ${advice}` : warning;
+}
+
+/**
+ * @param snapshot - A device snapshot.
+ * @returns Its warnings with their advice, or undefined when it has none.
+ */
+function warningsOf(snapshot: SnapshotResult): string[] | undefined {
+  return snapshot.warnings?.length
+    ? snapshot.warnings.map(withAdvice)
+    : undefined;
 }
 
 const BOUNDS_REF_PREFIX = 'bounds:';

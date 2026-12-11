@@ -60,7 +60,7 @@ mm get-state --observe full    # a read that also returns an observation
 **Do not add `sleep` after commands.** After a mutating call, the browser observation has `observations.animationsSettled`: `true` when the page loaded and its finite animations ended within the 1 s wait, `false` when some were still running. It does not cover infinite spinners or data loaded from the network. So:
 
 - `animationsSettled: true` and the screen you expect: go on.
-- `animationsSettled: false`, or you are waiting for something that loads (a new screen, a list, a toast): `mm wait-for` the element you expect, e.g. `mm wait-for --testid activity-list` or `mm wait-for --selector "text=Copied"`. It returns as soon as the element is visible, so it is both faster and more reliable than a fixed sleep.
+- `animationsSettled: false`, or you are waiting for something that loads (a new screen, a list, a toast): `mm wait-for` the element you expect, e.g. `mm wait-for --testid activity-list` or `mm wait-for --selector "text=Copied"`. It returns as soon as the element is visible, so it is both faster and more reliable than a fixed sleep. To wait for something to go away (a spinner, a skeleton, a toast), use `mm wait-for <target> --gone`.
 
 Observations contain `testIds`, `a11y`, (browser, after a mutating or batch call) `animationsSettled` and (mobile, see below) `warnings` — no app `state`. Call `mm get-state` for state.
 
@@ -411,9 +411,12 @@ Blocks until an element becomes visible, and returns as soon as it is. Default t
 mm wait-for e7 [--timeout <ms>]
 mm wait-for --testid confirm-btn --within "testid:dialog-container"
 mm wait-for --selector "text=Copied"
+mm wait-for --testid loading-skeleton --gone
 ```
 
 On the browser, `--selector` takes any Playwright selector, so `text=<text>` waits for visible text (a toast, a status message). The text match is case-insensitive and matches a substring; use `text="<text>"` with quotes for an exact match.
+
+`--gone` waits until the element is absent instead: not on the screen, or (browser) hidden. A target with several elements is gone when none of them is visible. It returns `{"found":false,"gone":true,...}` as soon as it is absent, after one read when it is already absent, and fails with `MM_WAIT_TIMEOUT` (exit 5) when it is still there at the timeout. Use it instead of `sleep` or a `describe-screen` loop to wait for a spinner, skeleton, toast or sheet to go away. On mobile it reads the screen every 500 ms, with the same exact test ID and ref matching as `wait-for`. A typo in the test ID, `--within` or `--frame` also counts as gone, and so does a browser ref whose element was re-mounted or changed its text, so check the target with `mm describe-screen` while it is on the screen, and wait for a spinner or skeleton by `--testid` or `--selector`, not by ref. On mobile, a result with `warnings` came from a partial device read (see Mobile `warnings`), in which the element may only be missing: confirm with `mm screenshot` before you rely on it.
 
 #### `mm wait-for-notification`
 

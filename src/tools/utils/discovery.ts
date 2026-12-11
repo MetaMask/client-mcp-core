@@ -30,6 +30,7 @@ import {
   describeTextFingerprint,
 } from './ref-fingerprint.js';
 import { debugWarn } from '../../utils';
+import { TargetStillPresentError } from '../error-classification.js';
 import type {
   TestIdItem,
   A11yNodeTrimmed,
@@ -2032,4 +2033,54 @@ export async function waitForTarget(
     );
   }
   return locator;
+}
+
+/**
+ * Wait until no element of a target is visible: all are hidden or off the
+ * page. A target inside a `within` parent that is not on the page is absent
+ * too.
+ *
+ * @param page The Playwright page to search
+ * @param targetType The type of target identifier (a11yRef, testId, or CSS selector)
+ * @param targetValue The target value to resolve
+ * @param refMap Map of a11y refs to selectors (used when targetType is 'a11yRef')
+ * @param timeoutMs Maximum time to wait in milliseconds
+ * @param within Optional parent scope — resolves the target within this element
+ */
+export async function waitForTargetGone(
+  page: Page,
+  targetType: TargetType,
+  targetValue: string,
+  refMap: Map<string, string>,
+  timeoutMs: number,
+  within?: WithinScope,
+): Promise<void> {
+  const scope = within
+    ? resolveTargetScoped(page, within.type, within.value, refMap).first()
+    : page;
+  // As in `waitForTarget`: a ref resolves page-wide, `within` only checks
+  // containment.
+  const locator =
+    within && targetType === 'a11yRef'
+      ? resolveTargetScoped(page, targetType, targetValue, refMap).and(
+          scope.locator('*'),
+        )
+      : resolveTargetScoped(scope, targetType, targetValue, refMap);
+  try {
+    // Not strict: a target with several elements (skeleton rows) is gone
+    // when none of them is visible.
+    await locator
+      .locator('visible=true')
+      .first()
+      .waitFor({ state: 'hidden', timeout: timeoutMs });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new TargetStillPresentError(
+        timeoutMs,
+        `${targetType}:${targetValue}`,
+        'page',
+      );
+    }
+    throw error;
+  }
 }

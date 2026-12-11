@@ -5,6 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import androidLoginSnapshot from './__fixtures__/android-login-snapshot.json';
 import iosWalletHomePreorder from './__fixtures__/ios-wallet-home-preorder.json';
 import { MobilePlatformDriver } from './mobile-platform-driver.js';
+import { TargetStillPresentError } from '../tools/error-classification.js';
 
 function makeElement(overrides: Partial<UIElement> = {}): UIElement {
   return {
@@ -1110,6 +1111,149 @@ describe('MobilePlatformDriver', () => {
           value: 'parent',
         }),
       ).rejects.toThrowError('not supported on mobile');
+    });
+  });
+
+  describe('waitForElementGone', () => {
+    const menu = makeElement({ identifier: 'account-menu' });
+    const snapshotOf = (hierarchy: UIElement[]) => ({
+      platform: 'ios' as const,
+      hierarchy,
+      raw: '',
+      timestamp: 0,
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ['a test ID that is a prefix of one on screen', 'testId', 'account'],
+      ['a test ID in another case', 'testId', 'ACCOUNT-MENU'],
+      ['a label ref with a longer label on screen', 'a11yRef', 'e1'],
+    ] as const)(
+      'returns after one snapshot for %s',
+      async (_name, targetType, targetValue) => {
+        const backend = createMockBackend({
+          snapshot: vi
+            .fn()
+            .mockResolvedValue(
+              snapshotOf([
+                menu,
+                makeElement({ type: 'StaticText', label: 'Send feedback' }),
+              ]),
+            ),
+        });
+        const driver = new MobilePlatformDriver(backend);
+        const refMap = new Map([['e1', 'label:Send|type:StaticText']]);
+
+        expect(
+          await driver.waitForElementGone(
+            targetType,
+            targetValue,
+            refMap,
+            5000,
+          ),
+        ).toStrictEqual({});
+        expect(backend.snapshot).toHaveBeenCalledOnce();
+        expect(backend.waitForElement).not.toHaveBeenCalled();
+      },
+    );
+
+    it('polls every 500 ms until the target leaves the screen', async () => {
+      vi.useFakeTimers();
+      const backend = createMockBackend({
+        snapshot: vi
+          .fn()
+          .mockResolvedValueOnce(snapshotOf([menu]))
+          .mockResolvedValueOnce(snapshotOf([menu]))
+          .mockResolvedValue(snapshotOf([])),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      const wait = driver.waitForElementGone(
+        'testId',
+        'account-menu',
+        new Map(),
+        5000,
+      );
+      await vi.advanceTimersByTimeAsync(499);
+      expect(backend.snapshot).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(501);
+
+      expect(await wait).toStrictEqual({});
+      expect(backend.snapshot).toHaveBeenCalledTimes(3);
+    });
+
+    it('returns the warnings of the partial read that found the target absent', async () => {
+      const backend = createMockBackend({
+        snapshot: vi.fn().mockResolvedValue({
+          ...snapshotOf([]),
+          warnings: [
+            'ax-tree-fallback(from=axbridge,to=ax,reason=not-responding)',
+          ],
+        }),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      expect(
+        await driver.waitForElementGone(
+          'testId',
+          'account-menu',
+          new Map(),
+          5000,
+        ),
+      ).toStrictEqual({
+        warnings: [
+          expect.stringMatching(
+            /^ax-tree-fallback\(from=axbridge,to=ax,reason=not-responding\): the full read failed/u,
+          ),
+        ],
+      });
+    });
+
+    it('throws a timeout when the target is still on the screen', async () => {
+      vi.useFakeTimers();
+      const backend = createMockBackend({
+        snapshot: vi.fn().mockResolvedValue(snapshotOf([menu])),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      const wait = driver
+        .waitForElementGone('testId', 'account-menu', new Map(), 1200)
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(1200);
+
+      const error = await wait;
+      expect(error).toBeInstanceOf(TargetStillPresentError);
+      expect(error).toHaveProperty(
+        'message',
+        'Timeout 1200ms exceeded: testId:account-menu is still on the screen',
+      );
+
+      expect(backend.snapshot).toHaveBeenCalledTimes(4);
+    });
+
+    it('refuses a bounds ref and a within scope without a device call', async () => {
+      const backend = createMockBackend();
+      const driver = new MobilePlatformDriver(backend);
+      const refMap = new Map([
+        [
+          'e1',
+          `bounds:${JSON.stringify({ frame: menu.frame, query: { type: 'Button' } })}`,
+        ],
+      ]);
+
+      await expect(
+        driver.waitForElementGone('a11yRef', 'e1', refMap, 1000),
+      ).rejects.toThrowError('only click can use it');
+      await expect(
+        driver.waitForElementGone('testId', 'el', refMap, 1000, {
+          type: 'testId',
+          value: 'parent',
+        }),
+      ).rejects.toThrowError('not supported on mobile');
+      expect(backend.snapshot).not.toHaveBeenCalled();
     });
   });
 
