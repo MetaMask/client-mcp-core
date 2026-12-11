@@ -1,11 +1,16 @@
 import { classifyScreenshotError } from './error-classification.js';
-import type { ScreenshotInput, ScreenshotToolResult } from './types';
+import type {
+  ScreenshotInput,
+  ScreenshotToolResult,
+  ScreenshotWithheld,
+} from './types';
 import { ErrorCodes } from './types';
 import {
   resolveFrameSelector,
   resolveWithinScope,
   selectorInFrame,
 } from './utils/frame-scope.js';
+import { sensitiveScreenReason } from './utils/sensitive-screen.js';
 import {
   createToolError,
   createToolSuccess,
@@ -23,7 +28,7 @@ import type { ToolContext, ToolResponse } from '../types/http.js';
 export async function screenshotTool(
   input: ScreenshotInput,
   context: ToolContext,
-): Promise<ToolResponse<ScreenshotToolResult>> {
+): Promise<ToolResponse<ScreenshotToolResult | ScreenshotWithheld>> {
   const missingSession = requireActiveSession<ScreenshotToolResult>(context);
   if (missingSession) {
     return missingSession;
@@ -45,6 +50,15 @@ export async function screenshotTool(
   }
 
   try {
+    // No limit: the sensitive test ID can come after the first 150. A screen
+    // that cannot be read fails the call: no screenshot.
+    const withheld = sensitiveScreenReason(
+      await context.driver.getTestIds(Number.MAX_SAFE_INTEGER),
+    );
+    if (withheld) {
+      return createToolSuccess({ withheld: true, reason: withheld });
+    }
+
     const screenshotName = input.name ?? `screenshot-${Date.now()}`;
     let { selector } = input;
     if (frame) {

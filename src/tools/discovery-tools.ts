@@ -15,6 +15,10 @@ import {
   resolveWithinScope,
 } from './utils/frame-scope.js';
 import {
+  sensitiveScreenReason,
+  withholdText,
+} from './utils/sensitive-screen.js';
+import {
   abortedResponse,
   createToolError,
   createToolSuccess,
@@ -160,15 +164,20 @@ export async function describeScreenTool(
     const [state, screen] = driver.captureScreen
       ? await Promise.all([driver.getAppState(), driver.captureScreen()])
       : [await driver.getAppState(), undefined];
-    const testIds = screen
+    const screenTestIds = screen
       ? await screen.getTestIds(DEFAULT_TESTID_LIMIT)
       : await driver.getTestIds(DEFAULT_TESTID_LIMIT);
     const aborted = abortedResponse<DescribeScreenResult>(context);
     if (aborted) {
       return aborted;
     }
-    const { nodes, refMap, warnings } =
+    const tree =
       screen ?? (await driver.getAccessibilityTree(undefined, frameTarget));
+    const { refMap } = tree;
+    const withheld = sensitiveScreenReason([...screenTestIds, ...tree.nodes]);
+    const { testIds, nodes, warnings } = withheld
+      ? withholdText({ ...tree, testIds: screenTestIds }, withheld)
+      : { ...tree, testIds: screenTestIds };
     context.sessionManager.setRefMap(
       frameTarget ? new Map([...context.refMap, ...refMap]) : refMap,
     );
@@ -187,7 +196,9 @@ export async function describeScreenTool(
 
     let screenshot: DescribeScreenResult['screenshot'] = null;
 
-    if (input.includeScreenshot) {
+    if (input.includeScreenshot && withheld) {
+      screenshot = { withheld: true, reason: withheld };
+    } else if (input.includeScreenshot) {
       const screenshotName = input.screenshotName ?? 'describe-screen';
       const result = await driver.screenshot({
         name: screenshotName,

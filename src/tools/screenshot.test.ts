@@ -13,6 +13,7 @@ import {
   createMockLocator,
   createMockPage,
 } from './test-utils/mock-playwright.js';
+import type { ScreenshotToolResult } from './types';
 import { ErrorCodes } from './types/errors.js';
 import { PlaywrightPlatformDriver } from '../platform/playwright-driver.js';
 import type { ToolContext } from '../types/http.js';
@@ -55,10 +56,11 @@ describe('screenshotTool', () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.path).toBe('/path/to/screenshot.png');
-        expect(result.result.width).toBe(1280);
-        expect(result.result.height).toBe(720);
-        expect(result.result.base64).toBeUndefined();
+        const shot = result.result as ScreenshotToolResult;
+        expect(shot.path).toBe('/path/to/screenshot.png');
+        expect(shot.width).toBe(1280);
+        expect(shot.height).toBe(720);
+        expect(shot.base64).toBeUndefined();
       }
       expect(context.sessionManager.screenshot).toHaveBeenCalledWith({
         name: 'test-screenshot',
@@ -135,7 +137,7 @@ describe('screenshotTool', () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.base64).toBe(
+        expect((result.result as ScreenshotToolResult).base64).toBe(
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
         );
       }
@@ -162,7 +164,7 @@ describe('screenshotTool', () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.base64).toBeUndefined();
+        expect((result.result as ScreenshotToolResult).base64).toBeUndefined();
       }
     });
   });
@@ -188,8 +190,9 @@ describe('screenshotTool', () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.width).toBe(400);
-        expect(result.result.height).toBe(200);
+        const shot = result.result as ScreenshotToolResult;
+        expect(shot.width).toBe(400);
+        expect(shot.height).toBe(200);
       }
       expect(context.sessionManager.screenshot).toHaveBeenCalledWith({
         name: 'element-screenshot',
@@ -501,6 +504,41 @@ describe('screenshotTool', () => {
         expect.objectContaining({ fullPage: true }),
       );
       expect(screenshot.mock.calls[0][0]).not.toHaveProperty('timeoutMs');
+    });
+  });
+
+  describe('sensitive screens', () => {
+    it('withholds the screenshot of a screen that can show a secret, and takes none', async () => {
+      const context = createMockContext();
+      vi.spyOn(context.driver as any, 'getTestIds').mockResolvedValue([
+        { testId: 'reveal-seed-tabs-container', tag: 'div', visible: true },
+      ]);
+      const screenshot = vi.spyOn(context.driver as any, 'screenshot');
+
+      const result = await screenshotTool({ name: 'srp' }, context);
+
+      expect(result).toStrictEqual({
+        ok: true,
+        result: {
+          withheld: true,
+          reason:
+            'the screen can show a Secret Recovery Phrase or private key (test ID reveal-seed-tabs-container)',
+        },
+      });
+      expect(screenshot).not.toHaveBeenCalled();
+    });
+
+    it('takes no screenshot when the screen cannot be read', async () => {
+      const context = createMockContext();
+      vi.spyOn(context.driver as any, 'getTestIds').mockRejectedValue(
+        new Error('snapshot failed'),
+      );
+      const screenshot = vi.spyOn(context.driver as any, 'screenshot');
+
+      const result = await screenshotTool({ name: 'unread' }, context);
+
+      expect(result.ok).toBe(false);
+      expect(screenshot).not.toHaveBeenCalled();
     });
   });
 

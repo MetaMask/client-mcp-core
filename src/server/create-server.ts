@@ -74,6 +74,10 @@ import {
   collectTrimmedA11ySnapshot,
   waitForAnimationsToSettle,
 } from '../tools/utils/discovery.js';
+import {
+  sensitiveScreenReason,
+  withholdText,
+} from '../tools/utils/sensitive-screen.js';
 import type {
   DaemonState,
   ServerConfig,
@@ -689,9 +693,13 @@ export function createServer(config: ServerConfig): ServerInstance {
     signal.throwIfAborted();
 
     refs.set(tree.refMap, 'observation');
+    const withheld = sensitiveScreenReason([...tree.testIds, ...tree.nodes]);
+    const { testIds, nodes, warnings } = withheld
+      ? withholdText(tree, withheld)
+      : tree;
     return {
-      ...(tree.warnings === undefined ? {} : { warnings: tree.warnings }),
-      ...createDefaultObservation(tree.testIds, tree.nodes),
+      ...(warnings === undefined ? {} : { warnings }),
+      ...createDefaultObservation(testIds, nodes),
       ...(tree.animationsSettled === undefined
         ? {}
         : { animationsSettled: tree.animationsSettled }),
