@@ -125,6 +125,8 @@ export type TypeResult = {
 
 export type WaitForResult = {
   found: boolean;
+  /** The call waited for the target to be absent, and it is. */
+  gone?: true;
   target: string;
 };
 

@@ -253,7 +253,8 @@ export async function typeTool(
 }
 
 /**
- * Waits for an element to appear on the page within a timeout.
+ * Waits for an element to appear on the page within a timeout, or with
+ * `gone`, to be absent.
  *
  * @param input - The wait target and timeout options.
  * @param context - The tool execution context.
@@ -270,19 +271,17 @@ export async function waitForTool(
 
   const timeoutMs = input.timeoutMs ?? DEFAULT_INTERACTION_TIMEOUT_MS;
   const { targetType, targetValue } = validated.target;
+  const target = `${targetType}:${targetValue}`;
 
   try {
-    await validated.driver.waitForElement(
-      targetType,
-      targetValue,
-      context.refMap,
-      timeoutMs,
-      validated.within,
+    await validated.driver[
+      input.gone ? 'waitForElementGone' : 'waitForElement'
+    ](targetType, targetValue, context.refMap, timeoutMs, validated.within);
+    return createToolSuccess(
+      input.gone
+        ? { found: false, gone: true, target }
+        : { found: true, target },
     );
-    return createToolSuccess({
-      found: true,
-      target: `${targetType}:${targetValue}`,
-    });
   } catch (error) {
     const errorInfo = classifyWaitError(error);
     return createToolError(errorInfo.code, errorInfo.message, errorInfo.hint);

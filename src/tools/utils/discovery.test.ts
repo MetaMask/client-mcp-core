@@ -23,6 +23,7 @@ import {
   UNREACHABLE_REF_SELECTOR,
   waitForAnimationsToSettle,
   waitForTarget,
+  waitForTargetGone,
 } from './discovery.js';
 import { collectTestIdsInPage } from './in-page.js';
 import type { InPageTestIdItem } from './in-page.js';
@@ -2952,6 +2953,72 @@ describe('waitForTarget', () => {
     ).rejects.toThrowError('Timeout 1000ms exceeded waiting for element');
     now.mockRestore();
   });
+});
+
+describe('waitForTargetGone', () => {
+  /**
+   * @returns A page whose locators record their selector chain and waits.
+   */
+  function createChainPage() {
+    const waits: { selector: string; options: unknown }[] = [];
+    type ChainLocator = { selector: string };
+    const chain = (selector: string): ChainLocator =>
+      ({
+        selector,
+        locator: (next: string) => chain(`${selector} >> ${next}`),
+        and: (other: ChainLocator) =>
+          chain(`${selector} & (${other.selector})`),
+        first: () => chain(`${selector} >> nth=0`),
+        waitFor: async (options: unknown) => {
+          waits.push({ selector, options });
+        },
+      }) as ChainLocator;
+    const page = { locator: chain } as unknown as Page;
+    return { page, waits };
+  }
+
+  it.each([
+    [
+      'a test ID',
+      'testId',
+      'toast',
+      undefined,
+      '[data-testid="toast"] >> visible=true >> nth=0',
+    ],
+    [
+      'a ref inside a within parent',
+      'a11yRef',
+      'e2',
+      { type: 'testId', value: 'menu' },
+      '#ref-e2 & ([data-testid="menu"] >> nth=0 >> *) >> visible=true >> nth=0',
+    ],
+    [
+      'a selector inside a within parent',
+      'selector',
+      '.row',
+      { type: 'testId', value: 'list' },
+      '[data-testid="list"] >> nth=0 >> .row >> visible=true >> nth=0',
+    ],
+  ] as const)(
+    'waits for the first visible element of %s to be hidden',
+    async (_name, targetType, targetValue, within, expected) => {
+      const { page, waits } = createChainPage();
+      const refMap = new Map([['e2', '#ref-e2']]);
+
+      await waitForTargetGone(
+        page,
+        targetType,
+        targetValue,
+        refMap,
+        3000,
+        within,
+      );
+
+      expect(waits).toStrictEqual([
+        { selector: expected, options: { state: 'hidden', timeout: 3000 } },
+      ]);
+    },
+  );
 });
 
 describe('parseAriaSnapshotYaml', () => {

@@ -133,6 +133,8 @@ export type TypeInput = TargetSelection & {
 
 export type WaitForInput = TargetSelection & {
   timeoutMs?: number;
+  /** Wait until the target is absent (not on the screen, or hidden). */
+  gone?: boolean;
   within?: WithinTarget;
   /** Browser only: the iframe the target (and `within`) is in. */
   frame?: WithinTarget;

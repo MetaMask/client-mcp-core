@@ -55,6 +55,8 @@ import { OBSERVATION_TESTID_LIMIT } from '../tools/utils/constants.js';
 const DEFAULT_BUNDLE_ID = 'io.metamask';
 const APPIUM_STATE_RUNNING_IN_FOREGROUND = '4';
 const HERMES_DISCOVERY_TIMEOUT_MS = 10_000;
+// The poll interval of device-mcp's `waitForElement`.
+const GONE_POLL_INTERVAL_MS = 500;
 const HERMES_MULTIPLE_DEVICES_CODE = 'HERMES_MULTIPLE_DEVICES';
 // device-mcp returns this code for its destructive-method blocklist
 // (Runtime.terminateExecution, Inspector.detached); mirror it to MM_CDP_BLOCKED
@@ -487,6 +489,40 @@ export class MobilePlatformDriver implements IPlatformDriver {
     rejectWithinScope(within);
     const query = resolveTargetToQuery(targetType, targetValue, refMap);
     await this.#backend.waitForElement(query, timeoutMs);
+  }
+
+  /**
+   * Polls device snapshots until no element matches the target, with the
+   * same matching rule as `waitForElement`.
+   *
+   * @param targetType - Target identifier type.
+   * @param targetValue - Target value for element lookup.
+   * @param refMap - Map of a11y refs to stable identifiers.
+   * @param timeoutMs - Maximum wait time in milliseconds.
+   * @param within - Must be undefined — scoped search is not supported on mobile.
+   */
+  async waitForElementGone(
+    targetType: TargetType,
+    targetValue: string,
+    refMap: Map<string, string>,
+    timeoutMs: number,
+    within?: WithinScope,
+  ): Promise<void> {
+    rejectWithinScope(within);
+    const query = resolveTargetToQuery(targetType, targetValue, refMap);
+    const { findElement } = await loadDeviceMcp();
+    const deadline = Date.now() + timeoutMs;
+    while (findElement((await this.#backend.snapshot()).hierarchy, query)) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new Error(
+          `Timeout ${timeoutMs}ms exceeded: ${targetType}:${targetValue} is still on the screen`,
+        );
+      }
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(GONE_POLL_INTERVAL_MS, remaining)),
+      );
+    }
   }
 
   /**

@@ -41,6 +41,7 @@ import {
   collectTestIds,
   collectTrimmedA11ySnapshot,
   waitForTarget,
+  waitForTargetGone,
 } from '../tools/utils/discovery.js';
 import { findLabelForHiddenControl } from '../tools/utils/hidden-control.js';
 import { inspectLocator } from '../tools/utils/inspect.js';
@@ -241,6 +242,32 @@ export class PlaywrightPlatformDriver implements IPlatformDriver {
     const page = this.#getPage();
     await waitForTarget(
       page,
+      targetType,
+      targetValue,
+      refMap,
+      timeoutMs,
+      within,
+    );
+  }
+
+  /**
+   * Wait for an element to be hidden or leave the page.
+   *
+   * @param targetType - The type of target identifier.
+   * @param targetValue - The target value used for element lookup.
+   * @param refMap - Map of a11y refs to selectors.
+   * @param timeoutMs - Maximum time in milliseconds.
+   * @param within - Optional parent scope.
+   */
+  async waitForElementGone(
+    targetType: TargetType,
+    targetValue: string,
+    refMap: Map<string, string>,
+    timeoutMs: number,
+    within?: WithinScope,
+  ): Promise<void> {
+    await waitForTargetGone(
+      this.#getPage(),
       targetType,
       targetValue,
       refMap,

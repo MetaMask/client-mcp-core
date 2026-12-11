@@ -189,6 +189,18 @@ export type IPlatformDriver = {
     within?: WithinScope,
   ): Promise<void>;
 
+  /**
+   * Waits until the target is absent: not on the page or screen, or hidden
+   * (browser). An absent target returns after one read.
+   */
+  waitForElementGone(
+    targetType: TargetType,
+    targetValue: string,
+    refMap: Map<string, string>,
+    timeoutMs: number,
+    within?: WithinScope,
+  ): Promise<void>;
+
   getText(
     targetType: TargetType,
     targetValue: string,

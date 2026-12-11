@@ -2507,6 +2507,20 @@ describe('routeCommand', () => {
     setTimeoutSpy.mockRestore();
   });
 
+  it.each([
+    [['--gone', 'e5'], { a11yRef: 'e5', gone: true }],
+    [
+      ['--testid', 'toast', '--gone', '--timeout', '5000'],
+      { testId: 'toast', gone: true, timeoutMs: 5000 },
+    ],
+  ])('routes wait-for %j with gone', async (args, body) => {
+    await routeCommand('wait-for', args, 3000);
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:3000/tool/wait_for',
+      expect.objectContaining({ body: JSON.stringify(body) }),
+    );
+  });
+
   it('exits when wait-for has no target', async () => {
     await expect(routeCommand('wait-for', [], 3000)).rejects.toThrowError(
       'process.exit',
