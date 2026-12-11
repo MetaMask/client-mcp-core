@@ -2165,11 +2165,6 @@ describe('MobilePlatformDriver', () => {
         await rm(dir, { recursive: true, force: true });
       });
 
-      /**
-       * @param name - The file name.
-       * @param image - The file bytes.
-       * @returns The file path.
-       */
       async function writeScreenshot(
         name: string,
         image: Buffer,
