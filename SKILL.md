@@ -335,7 +335,7 @@ mm screenshot [--name <name>] [--selector <css>] [--timeout <ms>] [--frame <ifra
 
 Returns: file path, dimensions.
 
-On mobile it also returns `pointWidth` × `pointHeight` and `scale`. `tap-coordinates` uses `bounds` units (`pointWidth` × `pointHeight`), not image pixels: for a point found in the image, divide its pixel position by `scale` (for example, image pixel (603, 1290) at `scale` 3 is `mm tap-coordinates 201 430`). `describe-screen --screenshot` returns the same fields.
+On mobile it also returns `pointWidth` × `pointHeight` and `scale`. `tap-coordinates` uses `bounds` units (`pointWidth` × `pointHeight`), not image pixels: for a point found in the image, divide its pixel position by `scale` (for example, image pixel (603, 1290) at `scale` 3 is `mm tap-coordinates 201 430`). `describe_screen` with `includeScreenshot` returns the same fields.
 
 ### Element Interaction
 
