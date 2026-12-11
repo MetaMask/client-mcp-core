@@ -1,4 +1,8 @@
-import { findElement, TargetObscuredError } from '@metamask/device-mcp';
+import {
+  findElement,
+  IdbUnavailableError,
+  TargetObscuredError,
+} from '@metamask/device-mcp';
 import type { DeviceBackend, UIElement } from '@metamask/device-mcp';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
@@ -890,6 +894,126 @@ describe('MobilePlatformDriver', () => {
       await expect(
         driver.click('testId', 'btn', new Map(), 50),
       ).rejects.toThrowError('Timeout exceeded during tapElement');
+    });
+  });
+
+  describe('absent target', () => {
+    const absentBackend = (): DeviceBackend =>
+      createMockBackend({
+        waitForElement: vi.fn(async (query, timeoutMs) => {
+          throw new Error(
+            `Timed out waiting for element: ${JSON.stringify(query)} (${timeoutMs}ms)`,
+          );
+        }),
+      });
+
+    it.each([
+      ['fails fast without an explicit timeout', true, 2000],
+      ['waits the whole explicit timeout', false, 5000],
+    ])('click %s', async (_name, failFastWhenMissing, waitedMs) => {
+      const backend = absentBackend();
+      const driver = new MobilePlatformDriver(backend);
+
+      const error = await driver
+        .click('testId', 'missing', new Map(), 5000, undefined, undefined, {
+          failFastWhenMissing,
+        })
+        .catch((thrown: unknown) => thrown);
+
+      expect(backend.waitForElement).toHaveBeenCalledWith(
+        { identifier: 'missing' },
+        waitedMs,
+      );
+      expect(error).toMatchObject({
+        code: 'MM_TARGET_NOT_FOUND',
+        message: `Target testId:missing is not on the screen after ${waitedMs} ms. Nothing was tapped.`,
+        hint: 'Run `mm describe-screen`; pass `--timeout <ms>` to wait for a target that appears later.',
+      });
+      expect(backend.tapElement).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['fails fast without an explicit timeout', true, 2000],
+      ['waits the whole explicit timeout', false, 5000],
+    ])('type %s', async (_name, failFastWhenMissing, waitedMs) => {
+      const backend = absentBackend();
+      const driver = new MobilePlatformDriver(backend);
+
+      await expect(
+        driver.type(
+          'testId',
+          'missing',
+          'x',
+          new Map(),
+          5000,
+          undefined,
+          undefined,
+          { failFastWhenMissing },
+        ),
+      ).rejects.toMatchObject({
+        code: 'MM_TARGET_NOT_FOUND',
+        message: `Target testId:missing is not on the screen after ${waitedMs} ms. Nothing was tapped.`,
+      });
+      expect(backend.tapElement).not.toHaveBeenCalled();
+      expect(backend.typeText).not.toHaveBeenCalled();
+    });
+
+    it('does not wait longer than an explicit timeout below the fail-fast wait', async () => {
+      const backend = createMockBackend();
+      const driver = new MobilePlatformDriver(backend);
+
+      await driver.click(
+        'testId',
+        'btn',
+        new Map(),
+        500,
+        undefined,
+        undefined,
+        {
+          failFastWhenMissing: true,
+        },
+      );
+
+      expect(backend.waitForElement).toHaveBeenCalledWith(
+        { identifier: 'btn' },
+        500,
+      );
+    });
+
+    it('taps a target that appears within the fail-fast wait', async () => {
+      const backend = createMockBackend();
+      const driver = new MobilePlatformDriver(backend);
+
+      const result = await driver.click(
+        'testId',
+        'btn',
+        new Map(),
+        15000,
+        undefined,
+        undefined,
+        { failFastWhenMissing: true },
+      );
+
+      expect(result).toStrictEqual({ clicked: true, target: 'testId:btn' });
+      expect(backend.tapElement).toHaveBeenCalledOnce();
+    });
+
+    it('keeps other errors of the target wait', async () => {
+      const idbError = new IdbUnavailableError(
+        'IDB_HID_UNAVAILABLE',
+        'udid',
+        'HID connection lost',
+      );
+      const backend = createMockBackend({
+        waitForElement: vi.fn().mockRejectedValue(idbError),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      await expect(
+        driver.click('testId', 'btn', new Map(), 15000, undefined, undefined, {
+          failFastWhenMissing: true,
+        }),
+      ).rejects.toBe(idbError);
     });
   });
 

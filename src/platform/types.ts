@@ -44,14 +44,16 @@ export type ClickOptions = {
    */
   dismissKeyboard?: boolean;
   /**
-   * Browser: fail with "matched 0 elements" when the target matches no
-   * element after a short wait, instead of waiting for the whole timeout.
-   * Only for a click without an explicit timeout: a caller that gives one
+   * Fail with `MM_TARGET_NOT_FOUND` when the target is not there after
+   * `MISSING_TARGET_WAIT_MS`, instead of waiting for the whole timeout.
+   * Only for a call without an explicit timeout: a caller that gives one
    * wants to wait that long for a target that appears late. Ignored by the
-   * mobile driver.
+   * browser `type`.
    */
   failFastWhenMissing?: boolean;
 };
+
+export type TypeOptions = Pick<ClickOptions, 'failFastWhenMissing'>;
 
 export type TypeActionResult = {
   typed: boolean;
@@ -179,6 +181,7 @@ export type IPlatformDriver = {
     timeoutMs: number,
     within?: WithinScope,
     signal?: AbortSignal,
+    options?: TypeOptions,
   ): Promise<TypeActionResult>;
 
   waitForElement(

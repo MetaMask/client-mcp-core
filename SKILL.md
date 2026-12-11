@@ -361,7 +361,7 @@ If the page closes after clicking (e.g., confirmation popup), the response inclu
 mm click --testid log-in-button --dismiss-keyboard
 ```
 
-**Browser target not found:** without `--timeout`, when the target matches no element after 2s, the click fails at once with `MM_TARGET_NOT_FOUND` (`Selector [data-testid="x"] (testId:x) matched 0 elements after 2000ms`) instead of waiting for the whole 15s. Check the testId or selector with `mm describe-screen`. With `--timeout`, the click waits that long for the element to appear, so pass one when the screen is still loading (`mm click --testid confirm --timeout 30000`).
+**Target not found:** without `--timeout`, when the target is not there after 2s, the click fails at once with `MM_TARGET_NOT_FOUND` instead of waiting for the whole 15s (browser: `Selector [data-testid="x"] (testId:x) matched 0 elements after 2000ms`; mobile: `Target testId:x is not on the screen after 2000 ms. Nothing was tapped.`). Check the testId or selector with `mm describe-screen`. With `--timeout`, the click waits that long for the element to appear, so pass one when the screen is still loading (`mm click --testid confirm --timeout 30000`). On mobile, a target that is still missing then fails with the same code. A mobile snapshot can take longer than 2s, so the fast failure can take one snapshot longer.
 
 **Timeout behavior:** If the click times out, `MM_CLICK_TIMEOUT` is returned. On the browser the message ends with the last step Playwright logged, which says why: `locator resolved to hidden <input .../>` (the element is hidden; click its visible label or wrapper), `<div class="..."> intercepts pointer events` (another element covers it; close it first) or `element is not enabled`. The click may still complete in the background — run `mm describe-screen` to verify current state before retrying.
 
@@ -373,6 +373,8 @@ Types text into an input field. **Clears the field first**, then sets the new va
 mm type e5 "0x1234abcd..."
 mm type e5 "0x1234abcd..." --timeout 10000
 ```
+
+On mobile, a target that is not on the screen fails like `mm click`: after about 2s with `MM_TARGET_NOT_FOUND` without `--timeout`; with `--timeout`, after waiting that long for it to appear.
 
 On the browser, a read-only or disabled field fails at once with `MM_ELEMENT_NOT_EDITABLE` (`element is not editable (readonly): <target>` or `(disabled)`) instead of waiting for the timeout. To check that a field is read-only, `mm type` into it and expect this error, or read the flags with `mm inspect`.
 
