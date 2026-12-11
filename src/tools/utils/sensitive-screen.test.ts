@@ -12,6 +12,7 @@ describe('sensitiveScreenReason', () => {
     ['Extension private key list', 'multichain-private-keyring-list'],
     ['Mobile reveal SRP', 'reveal-private-credential-screen'],
     ['Mobile backup step', 'manual_backup_step_1-screen'],
+    ['Mobile first word, fallback read', 'manual-backup-step-1-word-0'],
     ['Mobile confirm step', 'missing-words-0'],
   ])('withholds %s (%s)', (_screen, testId) => {
     expect(sensitiveScreenReason([{ testId }])).toBe(

@@ -5,7 +5,6 @@ import type {
   ScreenshotWithheld,
 } from './types';
 import { ErrorCodes } from './types';
-import { DEFAULT_TESTID_LIMIT } from './utils/constants.js';
 import {
   resolveFrameSelector,
   resolveWithinScope,
@@ -51,9 +50,10 @@ export async function screenshotTool(
   }
 
   try {
-    // A screen that cannot be read fails the call: no screenshot.
+    // No limit: the sensitive test ID can come after the first 150. A screen
+    // that cannot be read fails the call: no screenshot.
     const withheld = sensitiveScreenReason(
-      await context.driver.getTestIds(DEFAULT_TESTID_LIMIT),
+      await context.driver.getTestIds(Number.MAX_SAFE_INTEGER),
     );
     if (withheld) {
       return createToolSuccess({ withheld: true, reason: withheld });

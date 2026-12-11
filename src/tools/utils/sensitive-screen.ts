@@ -10,10 +10,13 @@ const SENSITIVE_TEST_IDS = new Set([
   'recovery-phrase-chips',
   'reveal-seed-tabs-container',
   'multichain-private-keyring-list',
-  // Mobile: reveal SRP (`RevealSeedView.testIds.ts`), the backup step and
-  // the first word choice of the confirm step (`ManualBackUpSteps.testIds.ts`).
+  // Mobile: reveal SRP (`RevealSeedView.testIds.ts`), the backup step, and
+  // the first word of reveal SRP and backup and the first word choice of the
+  // confirm step (`ManualBackUpSteps.testIds.ts`): the iOS fallback read can
+  // drop the screen containers.
   'reveal-private-credential-screen',
   'manual_backup_step_1-screen',
+  'manual-backup-step-1-word-0',
   'missing-words-0',
 ]);
 
