@@ -879,7 +879,11 @@ export function createServer(config: ServerConfig): ServerInstance {
           const result = await tool(omitObserve(validatedInput), context);
           timer.markToolEnd();
 
-          const level = resolveObserveLevel(category, inputRecord, result);
+          // The CLI drops the observation of a failed call, so it must not
+          // move the refs or the diff baseline either.
+          const level = result.ok
+            ? resolveObserveLevel(category, inputRecord, result)
+            : 'none';
           // Captured now: the observation below must compare with the
           // screen the agent had before this click.
           const screenBefore = lastScreen;

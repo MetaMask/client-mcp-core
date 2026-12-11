@@ -49,6 +49,7 @@ vi.mock('../tools/utils/discovery.js', () => ({
   }),
   waitForAnimationsToSettle: vi.fn().mockResolvedValue(true),
   waitForTarget: vi.fn().mockResolvedValue({
+    boundingBox: vi.fn().mockResolvedValue(null),
     click: vi.fn().mockResolvedValue(undefined),
     fill: vi.fn().mockResolvedValue(undefined),
     textContent: vi.fn().mockResolvedValue(''),
@@ -2453,6 +2454,7 @@ describe('createServer abort, ref generations and observations', () => {
         skipped: number;
       };
     };
+    meta?: { timing: { observationMs: number } };
   };
   type Tree = { nodes: Node[]; refMap: Map<string, string> };
 
@@ -2886,6 +2888,61 @@ describe('createServer abort, ref generations and observations', () => {
         added: ['e3'],
         removed: [],
         unchanged: 2,
+      });
+    });
+
+    describe('a failed call', () => {
+      const notFound = Object.assign(new Error('Target testId:x is gone'), {
+        code: 'MM_TARGET_NOT_FOUND',
+      });
+
+      it.each([undefined, 'full'])(
+        'collects no observation (observe %s)',
+        async (observe) => {
+          await startServer();
+          await post('/tool/click', { testId: 'x' });
+          const refsBefore = storedRefMap;
+          driver.getAccessibilityTree.mockClear();
+          driver.click.mockRejectedValueOnce(notFound);
+
+          const { body } = await post('/tool/click', { testId: 'x', observe });
+
+          expect(body.ok).toBe(false);
+          expect(body.observations).toBeUndefined();
+          expect(body.meta?.timing.observationMs).toBe(0);
+          expect(driver.getAccessibilityTree).not.toHaveBeenCalled();
+          expect(storedRefMap).toBe(refsBefore);
+        },
+      );
+
+      it('does not move the diff baseline', async () => {
+        await startServer();
+        driver.getAccessibilityTree
+          .mockResolvedValueOnce(buildTree(['A', 'B']))
+          .mockResolvedValueOnce(buildTree(['A', 'B', 'C']));
+        await post('/tool/click', { testId: 'x' });
+        driver.click.mockRejectedValueOnce(notFound);
+        await post('/tool/click', { testId: 'x' });
+
+        const { body } = await post('/tool/click', { testId: 'x' });
+
+        expect(body.observations?.a11y.diff).toStrictEqual({
+          added: ['e3'],
+          removed: [],
+          unchanged: 2,
+        });
+      });
+
+      it('still observes run_steps with a failed step', async () => {
+        await startServer();
+        driver.click.mockRejectedValueOnce(notFound);
+
+        const { body } = await post('/tool/run_steps', {
+          steps: [{ tool: 'click', args: { testId: 'x' } }],
+        });
+
+        expect(body.result?.summary.ok).toBe(false);
+        expect(body.observations).toBeDefined();
       });
     });
 

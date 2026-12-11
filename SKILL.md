@@ -98,6 +98,8 @@ Later visits to the same tab, and the first visit to a fast screen, show the new
 
 The `observations.a11y.nodes` field contains **only the changed and new nodes** (not all nodes). The baseline resets after `describe-screen`, `accessibility-snapshot`, `launch`, or `cleanup` — the next observation is a full compact one (no `diff` field). A `full` observation also becomes the new baseline; `none` leaves the baseline unchanged. When the diff would be larger than the full observation, the full option-filtered observation is returned instead (no `diff` field).
 
+**Failed calls:** a failed call returns no observation, and the refs from your last successful observation stay valid. Run `mm describe-screen` if you need the screen.
+
 **Observation timeout:** an observation that takes longer than 8 s never fails the action. The response stays `ok` and carries `observations: { "timedOut": true }` with no tree, and it does not replace the diff baseline. Treat the screen as unknown and run `mm describe-screen` before using refs.
 
 ### Using inline observations (mutating tools)
