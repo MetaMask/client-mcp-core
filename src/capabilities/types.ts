@@ -41,6 +41,11 @@ export type ScreenshotResult = {
   base64: string;
   width?: number;
   height?: number;
+  /** Mobile: the window size in `bounds` / `tap-coordinates` units. */
+  pointWidth?: number;
+  pointHeight?: number;
+  /** Mobile: image pixels per `bounds` unit (`width / pointWidth`). */
+  scale?: number;
 };
 
 export type ScreenName = string;

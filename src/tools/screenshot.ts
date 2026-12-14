@@ -63,14 +63,11 @@ export async function screenshotTool(
         : {}),
     });
 
-    const response: ScreenshotToolResult = {
-      path: result.path,
-      ...(result.width === undefined ? {} : { width: result.width }),
-      ...(result.height === undefined ? {} : { height: result.height }),
-    };
+    const { base64, ...info } = result;
+    const response: ScreenshotToolResult = info;
 
     if (input.includeBase64) {
-      response.base64 = result.base64;
+      response.base64 = base64;
     }
 
     return createToolSuccess(response);
