@@ -2228,25 +2228,33 @@ describe('MobilePlatformDriver', () => {
         });
       });
 
-      it('returns the point size only when the image header cannot be read', async () => {
-        const backend = createMockBackend({
-          screenshot: vi.fn().mockResolvedValue({
-            format: 'png',
-            path: await writeScreenshot('bad.png', Buffer.from('not a png')),
-          }),
-          getWindowSize: vi.fn().mockResolvedValue({ width: 402, height: 874 }),
-        });
-        const driver = new MobilePlatformDriver(backend);
+      it.each([
+        ['not a PNG', 'bad.png', Buffer.from('not a png')],
+        ['truncated', 'short.png', pngHeader.subarray(0, 20)],
+      ])(
+        'returns the point size only when the image header is %s',
+        async (_case, name, image) => {
+          const backend = createMockBackend({
+            screenshot: vi.fn().mockResolvedValue({
+              format: 'png',
+              path: await writeScreenshot(name, image),
+            }),
+            getWindowSize: vi
+              .fn()
+              .mockResolvedValue({ width: 402, height: 874 }),
+          });
+          const driver = new MobilePlatformDriver(backend);
 
-        const result = await driver.screenshot({ name: 'shot' });
+          const result = await driver.screenshot({ name: 'shot' });
 
-        expect(result).toStrictEqual({
-          path: expect.any(String),
-          base64: '',
-          pointWidth: 402,
-          pointHeight: 874,
-        });
-      });
+          expect(result).toStrictEqual({
+            path: expect.any(String),
+            base64: '',
+            pointWidth: 402,
+            pointHeight: 874,
+          });
+        },
+      );
     });
   });
 

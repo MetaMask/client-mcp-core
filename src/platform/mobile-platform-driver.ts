@@ -645,7 +645,7 @@ export class MobilePlatformDriver implements IPlatformDriver {
     const path = result.path ?? `${options.name}.${result.format}`;
     const image = pngSize(
       result.data === undefined
-        ? await fs.readFile(path).catch(() => undefined)
+        ? await readPngHeader(path).catch(() => undefined)
         : Buffer.from(result.data, 'base64'),
     );
     const points = await this.#cachedWindowSize();
@@ -1619,12 +1619,30 @@ function isWithinViewport(
 }
 
 /**
+ * @param path - The image file.
+ * @returns The first 24 bytes of the file: the PNG signature and `IHDR` size.
+ */
+async function readPngHeader(path: string): Promise<Buffer> {
+  const handle = await fs.open(path);
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(24), 0, 24, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
  * @param png - The image bytes.
  * @returns The width and height from the PNG `IHDR` header, or undefined when
  * the bytes are not a PNG.
  */
 function pngSize(png: Buffer | undefined): Viewport | undefined {
-  if (png?.toString('ascii', 12, 16) !== 'IHDR') {
+  if (
+    png === undefined ||
+    png.length < 24 ||
+    png.toString('ascii', 12, 16) !== 'IHDR'
+  ) {
     return undefined;
   }
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
