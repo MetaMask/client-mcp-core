@@ -111,6 +111,37 @@ describe('screenshotTool', () => {
         result: { path: '/path/to/mobile-screenshot.png' },
       });
     });
+
+    it('returns the mobile coordinate space', async () => {
+      const context = createMockContext();
+
+      vi.spyOn(context.sessionManager, 'screenshot').mockResolvedValue({
+        path: '/path/to/mobile-screenshot.png',
+        base64: '',
+        width: 920,
+        height: 2000,
+        pointWidth: 402,
+        pointHeight: 874,
+        scale: 2.29,
+      });
+
+      const result = await screenshotTool(
+        { name: 'mobile-screenshot' },
+        context,
+      );
+
+      expect(result).toStrictEqual({
+        ok: true,
+        result: {
+          path: '/path/to/mobile-screenshot.png',
+          width: 920,
+          height: 2000,
+          pointWidth: 402,
+          pointHeight: 874,
+          scale: 2.29,
+        },
+      });
+    });
   });
 
   describe('with base64 encoding', () => {

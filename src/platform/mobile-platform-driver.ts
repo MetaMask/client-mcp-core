@@ -9,6 +9,7 @@ import type {
   SnapshotResult,
   UIElement,
 } from '@metamask/device-mcp';
+import * as fs from 'node:fs/promises';
 
 import type { DeviceMcpRuntime } from './device-mcp-runtime.js';
 import { loadDeviceMcp } from './device-mcp-runtime.js';
@@ -27,6 +28,7 @@ import type {
   ClickActionResult,
   ClickOptions,
   TypeActionResult,
+  TypeOptions,
   GetTextActionResult,
   PlatformScreenshotOptions,
   PlatformType,
@@ -53,7 +55,10 @@ import type {
   HermesTargetInfo,
   HermesTargetsResult,
 } from '../tools/types/tool-outputs.js';
-import { OBSERVATION_TESTID_LIMIT } from '../tools/utils/constants.js';
+import {
+  MISSING_TARGET_WAIT_MS,
+  OBSERVATION_TESTID_LIMIT,
+} from '../tools/utils/constants.js';
 
 const DEFAULT_BUNDLE_ID = 'io.metamask';
 const APPIUM_STATE_RUNNING_IN_FOREGROUND = '4';
@@ -87,6 +92,25 @@ export class MobileRefError extends Error {
     super(message);
     this.name = 'MobileRefError';
     this.hint = hint;
+  }
+}
+
+/** The target of a `click` or `type` did not appear in time. Nothing was tapped. */
+export class MobileTargetNotFoundError extends Error {
+  readonly code = ErrorCodes.MM_TARGET_NOT_FOUND;
+
+  readonly hint =
+    'Run `mm describe-screen`; pass `--timeout <ms>` to wait for a target that appears later.';
+
+  /**
+   * @param target - The target, as `<type>:<value>`.
+   * @param waitMs - How long the driver waited for it.
+   */
+  constructor(target: string, waitMs: number) {
+    super(
+      `Target ${target} is not on the screen after ${waitMs} ms. Nothing was tapped.`,
+    );
+    this.name = 'MobileTargetNotFoundError';
   }
 }
 
@@ -342,6 +366,8 @@ export class MobilePlatformDriver implements IPlatformDriver {
    * the keyboard covers the target (`TARGET_OBSCURED`, `keyboard: true`),
    * dismiss the keyboard and tap once more. The element is looked up again,
    * because closing the keyboard can move the layout.
+   * @param options.failFastWhenMissing - Wait at most
+   * `MISSING_TARGET_WAIT_MS` for the target (not for a bounds ref).
    * @returns Click result with success status and target info.
    */
   async click(
@@ -364,14 +390,14 @@ export class MobilePlatformDriver implements IPlatformDriver {
     const query = boundsRef
       ? boundsRef.query
       : resolveTargetToQuery(targetType, targetValue, refMap);
+    const target = `${targetType}:${targetValue}${boundsRef ? ' (bounds)' : ''}`;
     const locate = async (waitMs: number): Promise<UIElement> =>
       boundsRef
         ? this.#elementAtBounds(targetValue, boundsRef, deadline)
-        : this.#backend.waitForElement(query, waitMs);
-    const element = await locate(timeoutMs);
+        : this.#waitForTarget(query, target, waitMs);
+    const element = await locate(firstWaitMs(timeoutMs, options));
     // The request may have timed out while we waited for the target.
     signal?.throwIfAborted();
-    const target = `${targetType}:${targetValue}${boundsRef ? ' (bounds)' : ''}`;
     try {
       await withTimeout(
         this.#backend.tapElement(query, { element }),
@@ -434,6 +460,33 @@ export class MobilePlatformDriver implements IPlatformDriver {
   }
 
   /**
+   * Waits for the target of a `click` or `type`.
+   *
+   * @param query - The element query.
+   * @param target - The target, for the error message.
+   * @param waitMs - How long to wait for it.
+   * @returns The element.
+   * @throws {MobileTargetNotFoundError} When it does not appear in time.
+   */
+  async #waitForTarget(
+    query: ElementQuery,
+    target: string,
+    waitMs: number,
+  ): Promise<UIElement> {
+    try {
+      return await this.#backend.waitForElement(query, waitMs);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.startsWith('Timed out waiting for element')
+      ) {
+        throw new MobileTargetNotFoundError(target, waitMs);
+      }
+      throw error;
+    }
+  }
+
+  /**
    * @param targetType - Target identifier type.
    * @param targetValue - Target value for element lookup.
    * @param text - Text to type into the element.
@@ -443,6 +496,9 @@ export class MobilePlatformDriver implements IPlatformDriver {
    * @param signal - When aborted during the target wait or after the focus
    * tap, throws instead of tapping or typing. device-mcp takes no signal: a
    * wait, tap or typeText that is already running is not cancelled.
+   * @param options - Type options.
+   * @param options.failFastWhenMissing - Wait at most
+   * `MISSING_TARGET_WAIT_MS` for the target.
    * @returns Type result with success status and text length.
    */
   async type(
@@ -453,11 +509,17 @@ export class MobilePlatformDriver implements IPlatformDriver {
     timeoutMs: number,
     within?: WithinScope,
     signal?: AbortSignal,
+    options?: TypeOptions,
   ): Promise<TypeActionResult> {
     rejectWithinScope(within);
     const query = resolveTargetToQuery(targetType, targetValue, refMap);
+    const target = `${targetType}:${targetValue}`;
     const deadline = Date.now() + timeoutMs;
-    const element = await this.#backend.waitForElement(query, timeoutMs);
+    const element = await this.#waitForTarget(
+      query,
+      target,
+      firstWaitMs(timeoutMs, options),
+    );
     signal?.throwIfAborted();
     let remaining = deadline - Date.now();
     await withTimeout(
@@ -468,11 +530,7 @@ export class MobilePlatformDriver implements IPlatformDriver {
     signal?.throwIfAborted();
     remaining = deadline - Date.now();
     await withTimeout(this.#backend.typeText(text), remaining, 'typeText');
-    return {
-      typed: true,
-      target: `${targetType}:${targetValue}`,
-      textLength: text.length,
-    };
+    return { typed: true, target, textLength: text.length };
   }
 
   /**
@@ -654,11 +712,11 @@ export class MobilePlatformDriver implements IPlatformDriver {
 
   /**
    * The device window size, read from the backend once per driver (a device
-   * round trip: `idb describe` / `adb shell wm size`). Only used when a
-   * snapshot has no top-level frame to read the viewport from. A failed read
-   * is not cached. The cached size is never invalidated, so after a rotation
-   * it keeps the old orientation; snapshots with root frames (all idb and
-   * adb snapshots seen so far) do not use it.
+   * round trip: `idb describe` / `adb shell wm size`). Used for the screenshot
+   * point size, and when a snapshot has no top-level frame to read the
+   * viewport from. A failed read is not cached. The cached size is never
+   * invalidated, so after a rotation it keeps the old orientation; snapshots
+   * with root frames (all idb and adb snapshots seen so far) do not use it.
    *
    * @returns The window size, or undefined when the backend cannot read it.
    */
@@ -676,7 +734,8 @@ export class MobilePlatformDriver implements IPlatformDriver {
 
   /**
    * @param options - Screenshot options.
-   * @returns Screenshot result with the path and optional base64 data.
+   * @returns Screenshot result with the path, optional base64 data, the image
+   * size in pixels and the window size in tap units.
    */
   async screenshot(
     options: PlatformScreenshotOptions,
@@ -685,9 +744,22 @@ export class MobilePlatformDriver implements IPlatformDriver {
     const result = await this.#backend.screenshot(undefined, {
       encode: includeBase64,
     });
+    const path = result.path ?? `${options.name}.${result.format}`;
+    const image = pngSize(
+      result.data === undefined
+        ? await readPngHeader(path).catch(() => undefined)
+        : Buffer.from(result.data, 'base64'),
+    );
+    const points = await this.#cachedWindowSize();
     return {
-      path: result.path ?? `${options.name}.${result.format}`,
+      path,
       base64: result.data ?? '',
+      ...image,
+      ...(points && { pointWidth: points.width, pointHeight: points.height }),
+      ...(image &&
+        points && {
+          scale: Math.round((image.width / points.width) * 100) / 100,
+        }),
     };
   }
 
@@ -1240,6 +1312,17 @@ function isKeyboardObscured(error: unknown): boolean {
 }
 
 /**
+ * @param timeoutMs - The budget of the whole action.
+ * @param options - The action options.
+ * @returns How long the first wait for the target may take.
+ */
+function firstWaitMs(timeoutMs: number, options?: TypeOptions): number {
+  return options?.failFastWhenMissing
+    ? Math.min(MISSING_TARGET_WAIT_MS, timeoutMs)
+    : timeoutMs;
+}
+
+/**
  * Projects device-mcp's `scrollToElement` result onto the tool response: the
  * swipe count, the viewport flag and the element's frame. device-mcp only
  * returns after checking the viewport, so `inViewport` is always true here.
@@ -1656,6 +1739,36 @@ function isWithinViewport(
   const intersectsY =
     Math.min(frame.y + frame.height, viewport.height) > Math.max(frame.y, 0);
   return intersectsX && intersectsY;
+}
+
+/**
+ * @param path - The image file.
+ * @returns The first 24 bytes of the file: the PNG signature and `IHDR` size.
+ */
+async function readPngHeader(path: string): Promise<Buffer> {
+  const handle = await fs.open(path);
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(24), 0, 24, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * @param png - The image bytes.
+ * @returns The width and height from the PNG `IHDR` header, or undefined when
+ * the bytes are not a PNG.
+ */
+function pngSize(png: Buffer | undefined): Viewport | undefined {
+  if (
+    png === undefined ||
+    png.length < 24 ||
+    png.toString('ascii', 12, 16) !== 'IHDR'
+  ) {
+    return undefined;
+  }
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 }
 
 /**

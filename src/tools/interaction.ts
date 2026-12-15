@@ -234,6 +234,7 @@ export async function typeTool(
       timeoutMs,
       validated.within,
       context.signal,
+      { failFastWhenMissing: input.timeoutMs === undefined },
     );
     return createToolSuccess(result);
   } catch (error) {

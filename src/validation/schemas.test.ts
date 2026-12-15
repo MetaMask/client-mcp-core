@@ -25,6 +25,7 @@ import {
   launchInputSchema,
   scrollToElementInputSchema,
   clickInputSchema,
+  typeInputSchema,
   deviceSwipeInputSchema,
   tapCoordinatesInputSchema,
   dismissAlertInputSchema,
@@ -893,15 +894,22 @@ describe('launchInputSchema', () => {
 });
 
 describe('device tool schemas', () => {
-  describe('clickInputSchema timeoutMs', () => {
-    it('has no default, so the click can tell an explicit timeout', () => {
-      expect(clickInputSchema.parse({ testId: 'x' })).toStrictEqual({
-        testId: 'x',
-      });
-      expect(
-        clickInputSchema.parse({ testId: 'x', timeoutMs: 30000 }).timeoutMs,
-      ).toBe(30000);
-    });
+  describe('click and type timeoutMs', () => {
+    it.each([
+      ['click', clickInputSchema, {}],
+      ['type', typeInputSchema, { text: 'hi' }],
+    ] as const)(
+      '%s has no default, so it can tell an explicit timeout',
+      (_name, schema, extra) => {
+        expect(schema.parse({ testId: 'x', ...extra })).toStrictEqual({
+          testId: 'x',
+          ...extra,
+        });
+        expect(
+          schema.parse({ testId: 'x', timeoutMs: 30000, ...extra }).timeoutMs,
+        ).toBe(30000);
+      },
+    );
   });
 
   describe('clickInputSchema dismissKeyboard', () => {
@@ -1360,14 +1368,12 @@ describe('observe field', () => {
   });
 
   it('keeps defaults and the inner refine checks', () => {
-    const type = toolSchemas.type.safeParse({
+    const getText = toolSchemas.get_text.safeParse({
       testId: 'btn',
-      text: 'hi',
       observe: 'none',
     });
-    expect(type.data).toStrictEqual({
+    expect(getText.data).toStrictEqual({
       testId: 'btn',
-      text: 'hi',
       timeoutMs: 15000,
       observe: 'none',
     });

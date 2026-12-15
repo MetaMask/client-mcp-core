@@ -195,11 +195,10 @@ export async function describeScreenTool(
         includeBase64: input.includeScreenshotBase64,
       });
 
+      const { base64, ...info } = result;
       screenshot = {
-        path: result.path,
-        ...(result.width === undefined ? {} : { width: result.width }),
-        ...(result.height === undefined ? {} : { height: result.height }),
-        base64: input.includeScreenshotBase64 ? result.base64 : null,
+        ...info,
+        base64: input.includeScreenshotBase64 ? base64 : null,
       };
     }
 

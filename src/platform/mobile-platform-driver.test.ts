@@ -1,6 +1,21 @@
-import { findElement, TargetObscuredError } from '@metamask/device-mcp';
+import {
+  findElement,
+  IdbUnavailableError,
+  TargetObscuredError,
+} from '@metamask/device-mcp';
 import type { DeviceBackend, UIElement } from '@metamask/device-mcp';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  afterAll,
+  afterEach,
+  beforeAll,
+} from 'vitest';
 
 import androidLoginSnapshot from './__fixtures__/android-login-snapshot.json';
 import iosWalletHomePreorder from './__fixtures__/ios-wallet-home-preorder.json';
@@ -891,6 +906,136 @@ describe('MobilePlatformDriver', () => {
       await expect(
         driver.click('testId', 'btn', new Map(), 50),
       ).rejects.toThrowError('Timeout exceeded during tapElement');
+    });
+  });
+
+  describe('absent target', () => {
+    const absentBackend = (): DeviceBackend =>
+      createMockBackend({
+        waitForElement: vi.fn(async (query, timeoutMs) => {
+          throw new Error(
+            `Timed out waiting for element: ${JSON.stringify(query)} (${timeoutMs}ms)`,
+          );
+        }),
+      });
+
+    it.each([
+      ['fails fast without an explicit timeout', true, 2000],
+      ['waits the whole explicit timeout', false, 5000],
+    ])('click %s', async (_name, failFastWhenMissing, waitedMs) => {
+      const backend = absentBackend();
+      const driver = new MobilePlatformDriver(backend);
+
+      await expect(
+        driver.click(
+          'testId',
+          'missing',
+          new Map(),
+          5000,
+          undefined,
+          undefined,
+          {
+            failFastWhenMissing,
+          },
+        ),
+      ).rejects.toMatchObject({
+        code: 'MM_TARGET_NOT_FOUND',
+        message: `Target testId:missing is not on the screen after ${waitedMs} ms. Nothing was tapped.`,
+        hint: 'Run `mm describe-screen`; pass `--timeout <ms>` to wait for a target that appears later.',
+      });
+      expect(backend.waitForElement).toHaveBeenCalledWith(
+        { identifier: 'missing' },
+        waitedMs,
+      );
+      expect(backend.tapElement).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['fails fast without an explicit timeout', true, 2000],
+      ['waits the whole explicit timeout', false, 5000],
+    ])('type %s', async (_name, failFastWhenMissing, waitedMs) => {
+      const backend = absentBackend();
+      const driver = new MobilePlatformDriver(backend);
+
+      await expect(
+        driver.type(
+          'testId',
+          'missing',
+          'x',
+          new Map(),
+          5000,
+          undefined,
+          undefined,
+          { failFastWhenMissing },
+        ),
+      ).rejects.toMatchObject({
+        code: 'MM_TARGET_NOT_FOUND',
+        message: `Target testId:missing is not on the screen after ${waitedMs} ms. Nothing was tapped.`,
+      });
+      expect(backend.tapElement).not.toHaveBeenCalled();
+      expect(backend.typeText).not.toHaveBeenCalled();
+    });
+
+    it('does not wait longer than an explicit timeout below the fail-fast wait', async () => {
+      const backend = createMockBackend();
+      const driver = new MobilePlatformDriver(backend);
+
+      await driver.click(
+        'testId',
+        'btn',
+        new Map(),
+        500,
+        undefined,
+        undefined,
+        {
+          failFastWhenMissing: true,
+        },
+      );
+
+      expect(backend.waitForElement).toHaveBeenCalledWith(
+        { identifier: 'btn' },
+        500,
+      );
+    });
+
+    it('taps a target that appears within the fail-fast wait', async () => {
+      const backend = createMockBackend();
+      const driver = new MobilePlatformDriver(backend);
+
+      const result = await driver.click(
+        'testId',
+        'btn',
+        new Map(),
+        15000,
+        undefined,
+        undefined,
+        { failFastWhenMissing: true },
+      );
+
+      expect(backend.waitForElement).toHaveBeenCalledWith(
+        { identifier: 'btn' },
+        2000,
+      );
+      expect(result).toStrictEqual({ clicked: true, target: 'testId:btn' });
+      expect(backend.tapElement).toHaveBeenCalledOnce();
+    });
+
+    it('keeps other errors of the target wait', async () => {
+      const idbError = new IdbUnavailableError(
+        'IDB_HID_UNAVAILABLE',
+        'udid',
+        'HID connection lost',
+      );
+      const backend = createMockBackend({
+        waitForElement: vi.fn().mockRejectedValue(idbError),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      await expect(
+        driver.click('testId', 'btn', new Map(), 15000, undefined, undefined, {
+          failFastWhenMissing: true,
+        }),
+      ).rejects.toBe(idbError);
     });
   });
 
@@ -2277,6 +2422,117 @@ describe('MobilePlatformDriver', () => {
       const result = await driver.screenshot({ name: 'my-screen' });
 
       expect(result.path).toBe('my-screen.png');
+    });
+
+    describe('coordinate space', () => {
+      // The PNG signature and the start of the IHDR chunk: enough for the size.
+      const pngHeader = Buffer.alloc(24);
+      pngHeader.write('\x89PNG\r\n\x1a\n', 0, 'latin1');
+      pngHeader.writeUInt32BE(13, 8);
+      pngHeader.write('IHDR', 12, 'ascii');
+      pngHeader.writeUInt32BE(920, 16);
+      pngHeader.writeUInt32BE(2000, 20);
+
+      let dir: string;
+
+      beforeAll(async () => {
+        dir = await mkdtemp(join(tmpdir(), 'mm-screenshot-'));
+      });
+
+      afterAll(async () => {
+        await rm(dir, { recursive: true, force: true });
+      });
+
+      async function writeScreenshot(
+        name: string,
+        image: Buffer,
+      ): Promise<string> {
+        const file = join(dir, name);
+        await writeFile(file, image);
+        return file;
+      }
+
+      it.each([
+        ['the file', false],
+        ['the base64 data', true],
+      ])(
+        'reads the pixel size from %s and the point size from the window',
+        async (_source, includeBase64) => {
+          const file = await writeScreenshot('ok.png', pngHeader);
+          const backend = createMockBackend({
+            screenshot: vi.fn().mockResolvedValue({
+              data: includeBase64 ? pngHeader.toString('base64') : undefined,
+              format: 'png',
+              path: includeBase64 ? '/missing/screenshot.png' : file,
+            }),
+            getWindowSize: vi
+              .fn()
+              .mockResolvedValue({ width: 402, height: 874 }),
+          });
+          const driver = new MobilePlatformDriver(backend);
+
+          const result = await driver.screenshot({
+            name: 'shot',
+            includeBase64,
+          });
+
+          expect(result).toMatchObject({
+            width: 920,
+            height: 2000,
+            pointWidth: 402,
+            pointHeight: 874,
+            scale: 2.29,
+          });
+        },
+      );
+
+      it('returns the pixel size only when the window size cannot be read', async () => {
+        const backend = createMockBackend({
+          screenshot: vi.fn().mockResolvedValue({
+            format: 'png',
+            path: await writeScreenshot('ok.png', pngHeader),
+          }),
+          getWindowSize: vi.fn().mockRejectedValue(new Error('no device')),
+        });
+        const driver = new MobilePlatformDriver(backend);
+
+        const result = await driver.screenshot({ name: 'shot' });
+
+        expect(result).toStrictEqual({
+          path: expect.any(String),
+          base64: '',
+          width: 920,
+          height: 2000,
+        });
+      });
+
+      it.each([
+        ['not a PNG', 'bad.png', Buffer.from('not a png')],
+        ['truncated', 'short.png', pngHeader.subarray(0, 20)],
+      ])(
+        'returns the point size only when the image header is %s',
+        async (_case, name, image) => {
+          const backend = createMockBackend({
+            screenshot: vi.fn().mockResolvedValue({
+              format: 'png',
+              path: await writeScreenshot(name, image),
+            }),
+            getWindowSize: vi
+              .fn()
+              .mockResolvedValue({ width: 402, height: 874 }),
+          });
+          const driver = new MobilePlatformDriver(backend);
+
+          const result = await driver.screenshot({ name: 'shot' });
+
+          expect(result).toStrictEqual({
+            path: expect.any(String),
+            base64: '',
+            pointWidth: 402,
+            pointHeight: 874,
+          });
+        },
+      );
     });
   });
 
