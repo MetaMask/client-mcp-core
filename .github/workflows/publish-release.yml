@@ -9,8 +9,22 @@ on:
 permissions: {}
 
 jobs:
-  publish-release:
+  publish-npm:
+    name: Publish to npm
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: read
+    uses: MetaMask/action-npm-publish/.github/workflows/publish.yml@v8
+    with:
+      build-command: yarn build
+      build-patterns: dist
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  publish-github:
     name: Publish to GitHub
+    needs: publish-npm
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -22,17 +36,3 @@ jobs:
       - uses: MetaMask/action-publish-release@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  publish-npm:
-    name: Publish to npm
-    needs: publish-release
-    permissions:
-      contents: read
-      id-token: write
-      pull-requests: read
-    uses: MetaMask/action-npm-publish/.github/workflows/publish.yml@v8
-    with:
-      build-command: yarn build
-      build-patterns: dist
-    secrets:
-      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
