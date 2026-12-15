@@ -98,6 +98,8 @@ Later visits to the same tab, and the first visit to a fast screen, show the new
 
 The `observations.a11y.nodes` field contains **only the changed and new nodes** (not all nodes). The baseline resets after `describe-screen`, `accessibility-snapshot`, `launch`, or `cleanup` — the next observation is a full compact one (no `diff` field). A `full` observation also becomes the new baseline; `none` leaves the baseline unchanged. When the diff would be larger than the full observation, the full option-filtered observation is returned instead (no `diff` field).
 
+**Failed calls:** a failed call returns no observation, and the refs from your last observation are kept, not refreshed. A failed call may still have changed the screen: run `mm describe-screen` before using refs, unless the error says "Nothing was tapped" or "Nothing was sent to the device".
+
 **Observation timeout:** an observation that takes longer than 8 s never fails the action. The response stays `ok` and carries `observations: { "timedOut": true }` with no tree, and it does not replace the diff baseline. Treat the screen as unknown and run `mm describe-screen` before using refs.
 
 ### Using inline observations (mutating tools)
@@ -335,6 +337,8 @@ mm screenshot [--name <name>] [--selector <css>] [--timeout <ms>] [--frame <ifra
 
 Returns: file path, dimensions.
 
+On mobile it also returns `pointWidth` × `pointHeight` and `scale`. `tap-coordinates` uses `bounds` units (`pointWidth` × `pointHeight`), not image pixels: for a point found in the image, divide its pixel position by `scale` (for example, image pixel (603, 1290) at `scale` 3 is `mm tap-coordinates 201 430`). `describe_screen` with `includeScreenshot` returns the same fields.
+
 On a screen that can show a Secret Recovery Phrase or private key (reveal SRP, onboarding backup, Extension private key list), `screenshot` takes no picture and returns `{ "withheld": true, "reason": "..." }` (on mobile it fails if the screen cannot be read), and `describe-screen` and observations keep refs and test IDs but blank every label and value (warning `sensitive-screen`). Navigate away by test ID or ref.
 
 ### Element Interaction
@@ -363,7 +367,7 @@ If the page closes after clicking (e.g., confirmation popup), the response inclu
 mm click --testid log-in-button --dismiss-keyboard
 ```
 
-**Browser target not found:** without `--timeout`, when the target matches no element after 2s, the click fails at once with `MM_TARGET_NOT_FOUND` (`Selector [data-testid="x"] (testId:x) matched 0 elements after 2000ms`) instead of waiting for the whole 15s. Check the testId or selector with `mm describe-screen`. With `--timeout`, the click waits that long for the element to appear, so pass one when the screen is still loading (`mm click --testid confirm --timeout 30000`).
+**Target not found:** without `--timeout`, when the target is not there after 2s, the click fails at once with `MM_TARGET_NOT_FOUND` instead of waiting for the whole 15s (browser: `Selector [data-testid="x"] (testId:x) matched 0 elements after 2000ms`; mobile: `Target testId:x is not on the screen after 2000 ms. Nothing was tapped.`). Check the testId or selector with `mm describe-screen`. With `--timeout`, the click waits that long for the element to appear, so pass one when the screen is still loading (`mm click --testid confirm --timeout 30000`). On mobile, a target that is still missing then fails with the same code. A mobile snapshot can take longer than 2s, so the fast failure can take one snapshot longer.
 
 **Timeout behavior:** If the click times out, `MM_CLICK_TIMEOUT` is returned. On the browser the message ends with the last step Playwright logged, which says why: `locator resolved to hidden <input .../>` (the element is hidden; click its visible label or wrapper), `<div class="..."> intercepts pointer events` (another element covers it; close it first) or `element is not enabled`. The click may still complete in the background — run `mm describe-screen` to verify current state before retrying.
 
@@ -375,6 +379,8 @@ Types text into an input field. **Clears the field first**, then sets the new va
 mm type e5 "0x1234abcd..."
 mm type e5 "0x1234abcd..." --timeout 10000
 ```
+
+On mobile, a target that is not on the screen fails like `mm click`: after about 2s with `MM_TARGET_NOT_FOUND` without `--timeout`; with `--timeout`, after waiting that long for it to appear.
 
 On the browser, a read-only or disabled field fails at once with `MM_ELEMENT_NOT_EDITABLE` (`element is not editable (readonly): <target>` or `(disabled)`) instead of waiting for the timeout. To check that a field is read-only, `mm type` into it and expect this error, or read the flags with `mm inspect`.
 
@@ -903,7 +909,7 @@ Long-presses the target element (default press duration is the driver's default)
 
 #### `mm tap-coordinates <x> <y>`
 
-Taps raw screen coordinates. Prefer element targeting when possible.
+Taps raw screen coordinates, in `bounds` units (iOS points, Android pixels). Prefer element targeting when possible. For a position read from a screenshot, divide it by the screenshot's `scale` first (see `mm screenshot`).
 
 #### `mm dismiss-keyboard`
 

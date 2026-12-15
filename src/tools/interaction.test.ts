@@ -625,6 +625,22 @@ describe('interaction', () => {
       expect(locator.fill).toHaveBeenCalledWith('test', { timeout: 3000 });
     });
 
+    it('fails fast on a missing target only without an explicit timeout', async () => {
+      const context = createMockContext({ page: {} });
+      const typeSpy = vi.spyOn(context.driver as any, 'type');
+      vi.spyOn(discoveryModule, 'waitForTarget').mockResolvedValue(
+        createMockLocator() as any,
+      );
+
+      await typeTool({ testId: 'input', text: 'x', timeoutMs: 30000 }, context);
+      await typeTool({ testId: 'input', text: 'x' }, context);
+
+      expect(typeSpy.mock.calls.map((call) => call[7])).toStrictEqual([
+        { failFastWhenMissing: false },
+        { failFastWhenMissing: true },
+      ]);
+    });
+
     it('passes within scope to waitForTarget', async () => {
       const page = {};
       const locator = createMockLocator();

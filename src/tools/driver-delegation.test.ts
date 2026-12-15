@@ -283,6 +283,7 @@ describe('tool delegation to context.driver', () => {
         expect.any(Number),
         undefined,
         undefined,
+        { failFastWhenMissing: true },
       );
     });
 
