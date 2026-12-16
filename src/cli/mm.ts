@@ -967,11 +967,11 @@ export async function routeCommand(
       break;
     }
     case 'navigate': {
-      const route = parseStringFlag(args, '--route');
-      if (args.includes('--route') && route === undefined) {
-        failUsage('Usage: mm navigate <url> | --route <route>');
-      }
-      if (route !== undefined) {
+      if (args.includes('--route')) {
+        const route = parseStringFlag(args, '--route');
+        if (route === undefined || args.length !== 2) {
+          failUsage('Usage: mm navigate <url> | --route <route>');
+        }
         await sendRequest(daemon, 'POST', '/tool/navigate', {
           screen: 'route',
           route,

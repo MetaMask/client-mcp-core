@@ -2548,6 +2548,16 @@ describe('routeCommand', () => {
     ).rejects.toThrowError('process.exit');
   });
 
+  it('exits when navigate has both a url and --route', async () => {
+    await expect(
+      routeCommand(
+        'navigate',
+        ['http://example.com', '--route', '/settings'],
+        3000,
+      ),
+    ).rejects.toThrowError('process.exit');
+  });
+
   it('routes navigate-home', async () => {
     await routeCommand('navigate-home', [], 3000);
     expect(globalThis.fetch).toHaveBeenCalledWith(

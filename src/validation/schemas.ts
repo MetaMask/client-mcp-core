@@ -422,18 +422,34 @@ export const navigateInputSchema = z
       .string()
       .min(1)
       .describe(
-        'Extension route to navigate to in the active page, with or without a leading "/" (required when screen="route")',
+        'Extension route to navigate to in the Extension tab, with or without a leading "/" (required when screen="route")',
       )
       .optional(),
   })
-  .refine((data) => data.screen !== 'url' || Boolean(data.url), {
-    message: 'url is required when screen is "url"',
-    path: ['url'],
-  })
-  .refine((data) => data.screen !== 'route' || Boolean(data.route), {
-    message: 'route is required when screen is "route"',
-    path: ['route'],
-  });
+  .refine(
+    (data) => {
+      if (data.screen === 'url' && !data.url) {
+        return false;
+      }
+      return true;
+    },
+    {
+      message: 'url is required when screen is "url"',
+      path: ['url'],
+    },
+  )
+  .refine(
+    (data) => {
+      if (data.screen === 'route' && !data.route) {
+        return false;
+      }
+      return true;
+    },
+    {
+      message: 'route is required when screen is "route"',
+      path: ['route'],
+    },
+  );
 
 export const reloadInputSchema = z.object({});
 

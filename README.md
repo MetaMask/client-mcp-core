@@ -670,7 +670,7 @@ mm describe-screen
 | Command                                                   | Description                                                                                                                                      |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `mm navigate <url>`                                       | Opens a new tab and navigates to the given URL. Useful for navigating to dApps or external pages.                                                |
-| `mm navigate --route <route>`                             | Changes the Extension route in the active tab (`home.html#<route>`, same page, no reload); a leading `/` is optional.                            |
+| `mm navigate --route <route>`                             | Changes the route of the Extension tab and makes it active (`home.html#<route>`, same page, no reload); a leading `/` is optional.               |
 | `mm navigate-home`                                        | Navigates the extension tab to the wallet home screen.                                                                                           |
 | `mm navigate-settings`                                    | Navigates the extension tab to the settings page.                                                                                                |
 | `mm reload`                                               | Reloads the active page on the same screen, so data the Extension cached in memory is fetched again (e.g. after changing a network mock).        |

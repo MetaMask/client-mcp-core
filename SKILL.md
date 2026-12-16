@@ -491,7 +491,7 @@ mm navigate https://app.uniswap.org
 
 #### `mm navigate --route <route>`
 
-Changes the Extension route in the active tab (`home.html#<route>`, same page, no reload); a leading `/` is optional. Use it instead of `mm cdp Runtime.evaluate 'location.hash=...'`.
+Changes the route of the Extension tab and makes it active (`home.html#<route>`, same page, no reload); a leading `/` is optional. Use it instead of `mm cdp Runtime.evaluate 'location.hash=...'`.
 
 ```
 mm navigate --route /settings

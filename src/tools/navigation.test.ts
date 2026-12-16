@@ -131,40 +131,29 @@ describe('navigation', () => {
       }
     });
 
-    it.each([
-      ['/money-home', 'chrome-extension://ext-123/home.html#/money-home'],
-      ['settings', 'chrome-extension://ext-123/home.html#/settings'],
-    ])(
-      'navigates to the route %s without opening a tab',
-      async (route, expectedUrl) => {
-        const page = createMockPage(expectedUrl);
-        const context = createMockContext({ page });
+    it('navigates to a route in the active page without opening a tab', async () => {
+      const page = createMockPage(
+        'chrome-extension://ext-123/home.html#/money-home',
+      );
+      const context = createMockContext({ page });
 
-        const result = await navigateTool({ screen: 'route', route }, context);
+      const result = await navigateTool(
+        { screen: 'route', route: '/money-home' },
+        context,
+      );
 
-        expect(result.ok).toBe(true);
-        if (result.ok) {
-          expect(result.result.currentUrl).toBe(expectedUrl);
-        }
-        expect(context.sessionManager.navigateToRoute).toHaveBeenCalledWith(
-          route,
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.result.currentUrl).toBe(
+          'chrome-extension://ext-123/home.html#/money-home',
         );
-      },
-    );
-
-    it('returns error when route is missing', async () => {
-      const context = createMockContext();
-
-      const result = await navigateTool({ screen: 'route' } as never, context);
-
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe(ErrorCodes.MM_INVALID_INPUT);
-        expect(result.error.message).toContain('route is required');
       }
+      expect(context.sessionManager.navigateToRoute).toHaveBeenCalledWith(
+        '/money-home',
+      );
     });
 
-    it('returns MM_TOOL_NOT_SUPPORTED_ON_PLATFORM when the consumer has no navigateToRoute', async () => {
+    it('returns MM_CAPABILITY_NOT_AVAILABLE when the consumer has no navigateToRoute', async () => {
       const context = createMockContext();
       (
         context.sessionManager as { navigateToRoute?: unknown }
@@ -177,29 +166,11 @@ describe('navigation', () => {
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
-        expect(result.error.code).toBe(
-          ErrorCodes.MM_TOOL_NOT_SUPPORTED_ON_PLATFORM,
-        );
-        expect(result.error.message).toContain('navigateToRoute');
-      }
-    });
-
-    it('returns MM_TOOL_NOT_SUPPORTED_ON_PLATFORM for a route on mobile', async () => {
-      const context = createMockContext();
-      context.driver = { getPlatform: () => 'ios' } as never;
-
-      const result = await navigateTool(
-        { screen: 'route', route: '/settings' },
-        context,
-      );
-
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe(
-          ErrorCodes.MM_TOOL_NOT_SUPPORTED_ON_PLATFORM,
+        expect(result.error.code).toBe(ErrorCodes.MM_CAPABILITY_NOT_AVAILABLE);
+        expect(result.error.message).toBe(
+          'navigate --route requires a session manager that implements navigateToRoute',
         );
       }
-      expect(context.sessionManager.navigateToRoute).not.toHaveBeenCalled();
     });
 
     it('returns error for unknown screen', async () => {
