@@ -299,6 +299,67 @@ describe('launchTool', () => {
     });
   });
 
+  describe('mobile state', () => {
+    it('returns the state the capability read after launch', async () => {
+      const context = createMockContext({ hasActive: false });
+      const appState: ExtensionState = {
+        isLoaded: true,
+        extensionId: 'io.metamask',
+        isUnlocked: false,
+        currentScreen: 'unlock',
+        source: 'app',
+      };
+      context.workflowContext = {
+        stateSnapshot: {
+          getState: vi.fn().mockResolvedValue(appState),
+          detectCurrentScreen: vi.fn(),
+        },
+      } as unknown as ToolContext['workflowContext'];
+      context.sessionManager.getPlatformDriver = () =>
+        ({ getPlatform: () => 'ios' }) as unknown as NonNullable<
+          ToolContext['driver']
+        >;
+
+      const result = await launchTool({ platform: 'ios' }, context);
+
+      expect(result.ok && result.result.state).toStrictEqual(appState);
+    });
+
+    it('keeps the launch state as the stub when the capability fails', async () => {
+      const launchState: ExtensionState = {
+        isLoaded: true,
+        extensionId: 'io.metamask',
+        isUnlocked: false,
+        source: 'stub',
+      };
+      const context = createMockContext({
+        hasActive: false,
+        launchResult: {
+          sessionId: 'mobile-session',
+          extensionId: 'io.metamask',
+          state: launchState,
+        },
+      });
+      context.workflowContext = {
+        stateSnapshot: {
+          getState: vi.fn().mockRejectedValue(new Error('no Hermes target')),
+          detectCurrentScreen: vi.fn(),
+        },
+      } as unknown as ToolContext['workflowContext'];
+      context.sessionManager.getPlatformDriver = () =>
+        ({ getPlatform: () => 'android' }) as unknown as NonNullable<
+          ToolContext['driver']
+        >;
+
+      const result = await launchTool({ platform: 'android' }, context);
+
+      expect(result.ok && result.result.state).toStrictEqual({
+        ...launchState,
+        hint: 'The app state could not be read: no Hermes target',
+      });
+    });
+  });
+
   describe('hermes session defaults', () => {
     function mobileLaunchResult(
       resolved: Pick<SessionLaunchResult, 'metroPort' | 'deviceId'> = {},

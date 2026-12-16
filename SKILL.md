@@ -542,7 +542,9 @@ Returns extension state and tracked tabs without the full a11y tree.
 mm get-state
 ```
 
-Returns: `state` (extension state) and `tabs` (active + tracked tabs with roles and URLs). This is the only way to read app state — observations do not include it. On mobile the state is partial (`source: "stub"`): usually only `isLoaded` and `extensionId`; fields that were not read from the app (`isUnlocked`, `currentScreen`, account, network, balance) are omitted, not guessed.
+Returns: `state` (extension state) and `tabs` (active + tracked tabs with roles and URLs). This is the only way to read app state — observations do not include it.
+
+On mobile, the app's state capability reads the state from the running app (`source: "app"`): `isUnlocked`, `currentScreen`, the selected account (shortened) and `chainId`; it never returns balances. `describe-screen` and `launch` return the same `state`. To answer "unlocked? which screen? which account or chain?", use `mm get-state`: it is much cheaper than `describe-screen` or a `mm cdp` script. When the app cannot be read (Metro stopped, app not attached), the state is partial (`source: "stub"`) with a `hint`: fields that were not read are omitted, not guessed.
 
 #### `mm get-context`
 

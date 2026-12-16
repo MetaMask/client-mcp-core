@@ -8,6 +8,7 @@ import type {
   ListTestIdsResult,
 } from './types';
 import { ErrorCodes } from './types';
+import { readAppState } from './utils/app-state.js';
 import { DEFAULT_TESTID_LIMIT } from './utils/constants.js';
 import {
   nextFrameRefPrefix,
@@ -158,8 +159,11 @@ export async function describeScreenTool(
     // the driver supports it, read in parallel with the app state. The
     // browser stays sequential: both reads use the page.
     const [state, screen] = driver.captureScreen
-      ? await Promise.all([driver.getAppState(), driver.captureScreen()])
-      : [await driver.getAppState(), undefined];
+      ? await Promise.all([
+          readAppState(context, driver),
+          driver.captureScreen(),
+        ])
+      : [await readAppState(context, driver), undefined];
     const testIds = screen
       ? await screen.getTestIds(DEFAULT_TESTID_LIMIT)
       : await driver.getTestIds(DEFAULT_TESTID_LIMIT);
