@@ -47,7 +47,14 @@ export async function navigateTool(
     );
   }
 
-  const validScreens = ['home', 'settings', 'url', 'notification'];
+  if (input.screen === 'route' && !input.route) {
+    return createToolError(
+      ErrorCodes.MM_INVALID_INPUT,
+      'route is required when screen is "route"',
+    );
+  }
+
+  const validScreens = ['home', 'settings', 'url', 'notification', 'route'];
   if (!validScreens.includes(input.screen)) {
     return createToolError(
       ErrorCodes.MM_INVALID_INPUT,
@@ -63,6 +70,23 @@ export async function navigateTool(
       case 'settings':
         await context.sessionManager.navigateToSettings();
         break;
+      case 'route': {
+        const platform = context.driver?.getPlatform();
+        if (platform && platform !== 'browser') {
+          return createToolError(
+            ErrorCodes.MM_TOOL_NOT_SUPPORTED_ON_PLATFORM,
+            `screen "route" is not supported on ${platform} platform`,
+          );
+        }
+        if (!context.sessionManager.navigateToRoute) {
+          return createToolError(
+            ErrorCodes.MM_TOOL_NOT_SUPPORTED_ON_PLATFORM,
+            'The session manager does not implement navigateToRoute',
+          );
+        }
+        await context.sessionManager.navigateToRoute(input.route as string);
+        break;
+      }
       case 'url':
         await context.sessionManager.navigateToUrl(input.url as string);
         break;

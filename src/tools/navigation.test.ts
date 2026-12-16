@@ -131,6 +131,77 @@ describe('navigation', () => {
       }
     });
 
+    it.each([
+      ['/money-home', 'chrome-extension://ext-123/home.html#/money-home'],
+      ['settings', 'chrome-extension://ext-123/home.html#/settings'],
+    ])(
+      'navigates to the route %s without opening a tab',
+      async (route, expectedUrl) => {
+        const page = createMockPage(expectedUrl);
+        const context = createMockContext({ page });
+
+        const result = await navigateTool({ screen: 'route', route }, context);
+
+        expect(result.ok).toBe(true);
+        if (result.ok) {
+          expect(result.result.currentUrl).toBe(expectedUrl);
+        }
+        expect(context.sessionManager.navigateToRoute).toHaveBeenCalledWith(
+          route,
+        );
+      },
+    );
+
+    it('returns error when route is missing', async () => {
+      const context = createMockContext();
+
+      const result = await navigateTool({ screen: 'route' } as never, context);
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(ErrorCodes.MM_INVALID_INPUT);
+        expect(result.error.message).toContain('route is required');
+      }
+    });
+
+    it('returns MM_TOOL_NOT_SUPPORTED_ON_PLATFORM when the consumer has no navigateToRoute', async () => {
+      const context = createMockContext();
+      (
+        context.sessionManager as { navigateToRoute?: unknown }
+      ).navigateToRoute = undefined;
+
+      const result = await navigateTool(
+        { screen: 'route', route: '/settings' },
+        context,
+      );
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(
+          ErrorCodes.MM_TOOL_NOT_SUPPORTED_ON_PLATFORM,
+        );
+        expect(result.error.message).toContain('navigateToRoute');
+      }
+    });
+
+    it('returns MM_TOOL_NOT_SUPPORTED_ON_PLATFORM for a route on mobile', async () => {
+      const context = createMockContext();
+      context.driver = { getPlatform: () => 'ios' } as never;
+
+      const result = await navigateTool(
+        { screen: 'route', route: '/settings' },
+        context,
+      );
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(
+          ErrorCodes.MM_TOOL_NOT_SUPPORTED_ON_PLATFORM,
+        );
+      }
+      expect(context.sessionManager.navigateToRoute).not.toHaveBeenCalled();
+    });
+
     it('returns error for unknown screen', async () => {
       const context = createMockContext();
 

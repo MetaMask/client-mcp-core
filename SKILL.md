@@ -489,6 +489,14 @@ Opens a new tab and navigates to the given URL.
 mm navigate https://app.uniswap.org
 ```
 
+#### `mm navigate --route <route>`
+
+Changes the Extension route in the active tab (`home.html#<route>`, same page, no reload); a leading `/` is optional. Use it instead of `mm cdp Runtime.evaluate 'location.hash=...'`.
+
+```
+mm navigate --route /settings
+```
+
 #### `mm navigate-home`
 
 Navigates the extension tab to the wallet home screen.

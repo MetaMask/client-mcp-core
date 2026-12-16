@@ -966,15 +966,27 @@ export async function routeCommand(
       await sendInteractionRequest(daemon, '/tool/wait_for', args);
       break;
     }
-    case 'navigate':
+    case 'navigate': {
+      const route = parseStringFlag(args, '--route');
+      if (args.includes('--route') && route === undefined) {
+        failUsage('Usage: mm navigate <url> | --route <route>');
+      }
+      if (route !== undefined) {
+        await sendRequest(daemon, 'POST', '/tool/navigate', {
+          screen: 'route',
+          route,
+        });
+        break;
+      }
       if (!args[0]) {
-        failUsage('Usage: mm navigate <url>');
+        failUsage('Usage: mm navigate <url> | --route <route>');
       }
       await sendRequest(daemon, 'POST', '/tool/navigate', {
         screen: 'url',
         url: args[0],
       });
       break;
+    }
     case 'navigate-home':
       await sendRequest(daemon, 'POST', '/tool/navigate', { screen: 'home' });
       break;
@@ -2542,6 +2554,7 @@ Interaction:
 
 Navigation:
   mm navigate <url>
+  mm navigate --route <route>
   mm navigate-home
   mm navigate-settings
   mm reload
