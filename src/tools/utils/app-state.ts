@@ -5,9 +5,10 @@ import { extractErrorMessage } from '../../utils';
 
 /**
  * Reads the app state. On mobile, the consumer's state capability reads it
- * from the app (`source: 'app'` unless the capability marks it `'stub'`);
- * when the capability throws, the fallback state is returned as a stub with
- * a hint. The browser, and mobile without the capability, use the fallback.
+ * from the app (`source: 'app'`). A stub from the capability is merged over
+ * the fallback state, so fields only the fallback has are kept; when the
+ * capability throws, the fallback state is returned as a stub with a hint.
+ * The browser, and mobile without the capability, use the fallback.
  *
  * @param context - The tool context.
  * @param driver - The platform driver of the session.
@@ -26,12 +27,12 @@ export async function readAppState(
     return fallback();
   }
   try {
-    return {
-      source: 'app',
-      ...(await capability.getState(undefined, {
-        extensionId: context.sessionManager.getSessionState()?.extensionId,
-      })),
-    };
+    const state = await capability.getState(undefined, {
+      extensionId: context.sessionManager.getSessionState()?.extensionId,
+    });
+    return state.source === 'stub'
+      ? { ...(await fallback()), ...state }
+      : { source: 'app', ...state };
   } catch (error) {
     return {
       ...(await fallback()),

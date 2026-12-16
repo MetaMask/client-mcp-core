@@ -76,8 +76,6 @@ export type ExtensionState = {
   source?: 'app' | 'stub';
   /** With `source: 'stub'`: why the app was not read, and what to check. */
   hint?: string;
-  /** Mobile: the app's Engine (its controllers) is initialized. */
-  engineReady?: boolean;
   activeTab?: {
     role: string;
     url: string;

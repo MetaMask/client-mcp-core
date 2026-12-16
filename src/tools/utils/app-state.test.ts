@@ -71,12 +71,20 @@ describe('readAppState', () => {
     });
   });
 
-  it('keeps the stub source of a capability that could not read the app', async () => {
+  it('merges a stub from the capability over the fallback state', async () => {
     const getState = vi.fn().mockResolvedValue({ ...STUB, hint: 'no Metro' });
     const { context, driver } = setup('android', { getState });
+    const fallback = vi.fn().mockResolvedValue({
+      isLoaded: true,
+      extensionId: 'io.metamask',
+      isUnlocked: false,
+    });
 
-    expect(await readAppState(context, driver)).toStrictEqual({
-      ...STUB,
+    expect(await readAppState(context, driver, fallback)).toStrictEqual({
+      isLoaded: true,
+      extensionId: 'io.metamask',
+      isUnlocked: false,
+      source: 'stub',
       hint: 'no Metro',
     });
   });
