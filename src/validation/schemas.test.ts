@@ -353,6 +353,40 @@ describe('navigateInputSchema', () => {
       expect(result.success).toBe(false);
     });
   });
+
+  describe('refine validation: route required when screen is "route"', () => {
+    it.each(['/settings', 'settings'])(
+      'passes with screen "route" and route "%s"',
+      (route) => {
+        const result = navigateInputSchema.safeParse({
+          screen: 'route',
+          route,
+        });
+
+        expect(result.success).toBe(true);
+      },
+    );
+
+    it('fails with screen "route" and no route', () => {
+      const result = navigateInputSchema.safeParse({ screen: 'route' });
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0].message).toBe(
+          'route is required when screen is "route"',
+        );
+      }
+    });
+
+    it('fails with screen "route" and empty route', () => {
+      const result = navigateInputSchema.safeParse({
+        screen: 'route',
+        route: '',
+      });
+
+      expect(result.success).toBe(false);
+    });
+  });
 });
 
 describe('network mock schemas', () => {

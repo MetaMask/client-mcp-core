@@ -60,8 +60,9 @@ export type CleanupInput = {
 };
 
 export type NavigateInput = {
-  screen: 'home' | 'settings' | 'notification' | 'url';
+  screen: 'home' | 'settings' | 'notification' | 'url' | 'route';
   url?: string;
+  route?: string;
 };
 
 export type ReloadInput = Record<string, never>;

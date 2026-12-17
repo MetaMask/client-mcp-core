@@ -238,6 +238,11 @@ export type ISessionManager = {
   navigateToSettings(): Promise<void>;
 
   /**
+   * Change the extension route in the active page, without a reload.
+   */
+  navigateToRoute?(route: string): Promise<void>;
+
+  /**
    * Navigate to an external URL (opens new tab).
    */
   navigateToUrl(url: string): Promise<Page>;

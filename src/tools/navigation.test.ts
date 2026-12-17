@@ -131,6 +131,48 @@ describe('navigation', () => {
       }
     });
 
+    it('navigates to a route in the active page without opening a tab', async () => {
+      const page = createMockPage(
+        'chrome-extension://ext-123/home.html#/money-home',
+      );
+      const context = createMockContext({ page });
+
+      const result = await navigateTool(
+        { screen: 'route', route: '/money-home' },
+        context,
+      );
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.result.currentUrl).toBe(
+          'chrome-extension://ext-123/home.html#/money-home',
+        );
+      }
+      expect(context.sessionManager.navigateToRoute).toHaveBeenCalledWith(
+        '/money-home',
+      );
+    });
+
+    it('returns MM_CAPABILITY_NOT_AVAILABLE when the consumer has no navigateToRoute', async () => {
+      const context = createMockContext();
+      (
+        context.sessionManager as { navigateToRoute?: unknown }
+      ).navigateToRoute = undefined;
+
+      const result = await navigateTool(
+        { screen: 'route', route: '/settings' },
+        context,
+      );
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(ErrorCodes.MM_CAPABILITY_NOT_AVAILABLE);
+        expect(result.error.message).toBe(
+          'navigate --route requires a session manager that implements navigateToRoute',
+        );
+      }
+    });
+
     it('returns error for unknown screen', async () => {
       const context = createMockContext();
 

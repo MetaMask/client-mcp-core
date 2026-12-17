@@ -409,14 +409,21 @@ export const getStateInputSchema = z.object({});
 export const navigateInputSchema = z
   .object({
     screen: z
-      .enum(['home', 'settings', 'notification', 'url'])
+      .enum(['home', 'settings', 'notification', 'url', 'route'])
       .describe(
-        'Target screen: home, settings, notification (popup), or url (custom)',
+        'Target screen: home, settings, notification (popup), url (custom), or route (Extension hash route)',
       ),
     url: z
       .string()
       .min(1)
       .describe('URL to navigate to (required when screen="url")')
+      .optional(),
+    route: z
+      .string()
+      .min(1)
+      .describe(
+        'Extension route to navigate to in the Extension tab, with or without a leading "/" (required when screen="route")',
+      )
       .optional(),
   })
   .refine(
@@ -429,6 +436,18 @@ export const navigateInputSchema = z
     {
       message: 'url is required when screen is "url"',
       path: ['url'],
+    },
+  )
+  .refine(
+    (data) => {
+      if (data.screen === 'route' && !data.route) {
+        return false;
+      }
+      return true;
+    },
+    {
+      message: 'route is required when screen is "route"',
+      path: ['route'],
     },
   );
 

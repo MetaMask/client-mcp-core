@@ -52,8 +52,7 @@
     "lint:eslint": "eslint .",
     "lint:fix": "yarn lint:eslint --fix && yarn lint:constraints --fix && yarn lint:misc --write && yarn lint:dependencies:fix && yarn lint:changelog",
     "lint:misc": "prettier '**/*.json' '**/*.md' '**/*.yml' '!.yarnrc.yml' --ignore-path .gitignore --no-error-on-unmatched-pattern",
-    "prepack": "./scripts/prepack.sh",
-    "test": "vitest && attw --pack",
+    "test": "vitest && yarn build && attw --pack",
     "test:watch": "vitest --watch"
   },
   "resolutions": {
@@ -62,7 +61,7 @@
     "hono": "^4.12.25"
   },
   "dependencies": {
-    "@metamask/device-mcp": "^0.11.0",
+    "@metamask/device-mcp": "^0.12.0",
     "cosmiconfig": "^9.0.0",
     "express": "^5.2.1",
     "zod": "^4.4.3"
