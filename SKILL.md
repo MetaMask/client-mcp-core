@@ -339,6 +339,8 @@ Returns: file path, dimensions.
 
 On mobile it also returns `pointWidth` × `pointHeight` and `scale`. `tap-coordinates` uses `bounds` units (`pointWidth` × `pointHeight`), not image pixels: for a point found in the image, divide its pixel position by `scale` (for example, image pixel (603, 1290) at `scale` 3 is `mm tap-coordinates 201 430`). `describe_screen` with `includeScreenshot` returns the same fields.
 
+On a screen that can show a Secret Recovery Phrase or private key (reveal SRP, onboarding backup, Extension private key list), `screenshot` takes no picture and returns `{ "withheld": true, "reason": "..." }` (on mobile it fails if the screen cannot be read), and `describe-screen` and observations keep refs and test IDs but blank every label and value (warning `sensitive-screen`). Navigate away by test ID or ref.
+
 ### Element Interaction
 
 All interaction commands accept an element reference from `describe-screen`.
