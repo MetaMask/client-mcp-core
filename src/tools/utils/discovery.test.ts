@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 
+import { classifyWaitError } from '../error-classification.js';
 import type { RawA11yNode } from '../types';
 import { TESTID_COLLECT_TIMEOUT_MS } from './constants.js';
 import {
@@ -23,9 +24,11 @@ import {
   UNREACHABLE_REF_SELECTOR,
   waitForAnimationsToSettle,
   waitForTarget,
+  waitForTargetGone,
 } from './discovery.js';
 import { collectTestIdsInPage } from './in-page.js';
 import type { InPageTestIdItem } from './in-page.js';
+import { ErrorCodes } from '../types/errors.js';
 
 type MockAXProperty = {
   name: string;
@@ -2951,6 +2954,208 @@ describe('waitForTarget', () => {
       }),
     ).rejects.toThrowError('Timeout 1000ms exceeded waiting for element');
     now.mockRestore();
+  });
+});
+
+describe('waitForTargetGone', () => {
+  /**
+   * @param waitError - What `waitFor` rejects with, if anything.
+   * @param waitState - The wait state that rejects with `waitError`.
+   * @param wasVisible - What `isVisible` returns.
+   * @returns A page whose locators record their selector chain and waits.
+   */
+  function createChainPage(
+    waitError?: Error,
+    waitState: 'visible' | 'hidden' = 'hidden',
+    wasVisible = false,
+  ) {
+    const waits: { selector: string; options: unknown }[] = [];
+    type ChainLocator = { selector: string };
+    const chain = (selector: string): ChainLocator =>
+      ({
+        selector,
+        locator: (next: string) => chain(`${selector} >> ${next}`),
+        and: (other: ChainLocator) =>
+          chain(`${selector} & (${other.selector})`),
+        first: () => chain(`${selector} >> nth=0`),
+        isVisible: async () => wasVisible,
+        waitFor: async (options: { state: string }) => {
+          waits.push({ selector, options });
+          if (waitState === options.state && waitError) {
+            throw waitError;
+          }
+        },
+      }) as ChainLocator;
+    const page = { locator: chain } as unknown as Page;
+    return { page, waits };
+  }
+
+  it.each([
+    [
+      'a test ID',
+      'testId',
+      'toast',
+      undefined,
+      '[data-testid="toast"] >> visible=true >> nth=0',
+    ],
+    [
+      'a ref inside a within parent',
+      'a11yRef',
+      'e2',
+      { type: 'testId', value: 'menu' },
+      '#ref-e2 & ([data-testid="menu"] >> nth=0 >> *) >> visible=true >> nth=0',
+    ],
+    [
+      'a selector inside a within parent',
+      'selector',
+      '.row',
+      { type: 'testId', value: 'list' },
+      '[data-testid="list"] >> nth=0 >> .row >> visible=true >> nth=0',
+    ],
+  ] as const)(
+    'waits for the first visible element of %s to be hidden',
+    async (_name, targetType, targetValue, within, expected) => {
+      const { page, waits } = createChainPage();
+      const refMap = new Map([['e2', '#ref-e2']]);
+
+      await waitForTargetGone(
+        page,
+        targetType,
+        targetValue,
+        refMap,
+        3000,
+        within,
+      );
+
+      expect(waits).toStrictEqual([
+        { selector: expected, options: { state: 'hidden', timeout: 3000 } },
+      ]);
+    },
+  );
+
+  it('waits for an absent target to appear, then for it to be hidden with the remaining time', async () => {
+    const { page, waits } = createChainPage();
+    const now = vi
+      .spyOn(Date, 'now')
+      .mockReturnValueOnce(1000)
+      .mockReturnValueOnce(1700);
+
+    expect(
+      await waitForTargetGone(
+        page,
+        'testId',
+        'toast',
+        new Map(),
+        3000,
+        undefined,
+        2000,
+      ),
+    ).toStrictEqual({ wasPresent: true });
+    expect(waits).toStrictEqual([
+      {
+        selector: '[data-testid="toast"] >> visible=true >> nth=0',
+        options: { state: 'visible', timeout: 2000 },
+      },
+      {
+        selector: '[data-testid="toast"] >> visible=true >> nth=0',
+        options: { state: 'hidden', timeout: 2300 },
+      },
+    ]);
+
+    now.mockRestore();
+  });
+
+  it('returns wasPresent false when the absent target does not appear within minWaitMs', async () => {
+    const timeout = new Error('locator.waitFor: Timeout 2000ms exceeded.');
+    timeout.name = 'TimeoutError';
+    const { page, waits } = createChainPage(timeout, 'visible');
+
+    expect(
+      await waitForTargetGone(
+        page,
+        'testId',
+        'toast',
+        new Map(),
+        5000,
+        undefined,
+        2000,
+      ),
+    ).toStrictEqual({ wasPresent: false });
+    expect(waits).toStrictEqual([
+      {
+        selector: '[data-testid="toast"] >> visible=true >> nth=0',
+        options: { state: 'visible', timeout: 2000 },
+      },
+    ]);
+  });
+
+  it('ignores minWaitMs when the target is visible at the first read', async () => {
+    const { page, waits } = createChainPage(undefined, 'hidden', true);
+
+    expect(
+      await waitForTargetGone(
+        page,
+        'testId',
+        'toast',
+        new Map(),
+        3000,
+        undefined,
+        2000,
+      ),
+    ).toStrictEqual({ wasPresent: true });
+    expect(waits).toStrictEqual([
+      {
+        selector: '[data-testid="toast"] >> visible=true >> nth=0',
+        options: { state: 'hidden', timeout: 3000 },
+      },
+    ]);
+  });
+
+  it('reports a target still visible at the timeout as MM_WAIT_TIMEOUT, even when its text reads "not found"', async () => {
+    const timeout = new Error(
+      'locator.waitFor: Timeout 3000ms exceeded.\nCall log:\n  - locator resolved to visible <div class="toast">Token not found</div>',
+    );
+    timeout.name = 'TimeoutError';
+    const { page } = createChainPage(timeout);
+
+    const error = await waitForTargetGone(
+      page,
+      'selector',
+      '.toast',
+      new Map(),
+      3000,
+    ).catch((caught: unknown) => caught);
+
+    expect(classifyWaitError(error)).toStrictEqual({
+      code: ErrorCodes.MM_WAIT_TIMEOUT,
+      message: 'Timeout 3000ms exceeded: selector:.toast is still on the page',
+    });
+  });
+
+  it('rethrows other errors', async () => {
+    const closed = new Error('Target page, context or browser has been closed');
+    const { page } = createChainPage(closed);
+
+    await expect(
+      waitForTargetGone(page, 'testId', 'toast', new Map(), 3000),
+    ).rejects.toBe(closed);
+  });
+
+  it('rethrows a non-timeout error from the minWaitMs wait', async () => {
+    const closed = new Error('Target page, context or browser has been closed');
+    const { page } = createChainPage(closed, 'visible');
+
+    await expect(
+      waitForTargetGone(
+        page,
+        'testId',
+        'toast',
+        new Map(),
+        5000,
+        undefined,
+        2000,
+      ),
+    ).rejects.toBe(closed);
   });
 });
 

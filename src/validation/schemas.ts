@@ -641,19 +641,49 @@ export const typeInputSchema = targetSelectionSchema.and(
   }),
 );
 
-export const waitForInputSchema = targetSelectionSchema.and(
-  z.object({
-    timeoutMs: z
-      .number()
-      .int()
-      .min(100)
-      .max(120000)
-      .default(15000)
-      .describe('Timeout to wait for element'),
-    within: withinTargetSchema.optional(),
-    frame: frameTargetSchema.optional(),
-  }),
-);
+export const waitForInputSchema = targetSelectionSchema
+  .and(
+    z.object({
+      timeoutMs: z
+        .number()
+        .int()
+        .min(100)
+        .max(120000)
+        .default(15000)
+        .describe('Timeout to wait for element'),
+      gone: z
+        .boolean()
+        .optional()
+        .describe(
+          'Wait until the element is absent (not on the screen, or hidden) ' +
+            'instead of visible. Fails with MM_WAIT_TIMEOUT when it is still ' +
+            'there at the timeout',
+        ),
+      minWaitMs: z
+        .number()
+        .int()
+        .min(0)
+        .max(120000)
+        .optional()
+        .describe(
+          'With gone: if the target is absent at the first read, wait up ' +
+            'to this many ms for it to appear before accepting it is gone',
+        ),
+      within: withinTargetSchema.optional(),
+      frame: frameTargetSchema.optional(),
+    }),
+  )
+  .refine((data) => data.minWaitMs === undefined || data.gone === true, {
+    message: 'minWaitMs requires gone: true',
+    path: ['minWaitMs'],
+  })
+  .refine(
+    (data) => data.minWaitMs === undefined || data.minWaitMs <= data.timeoutMs,
+    {
+      message: 'minWaitMs must not exceed timeoutMs',
+      path: ['minWaitMs'],
+    },
+  );
 
 export const getTextInputSchema = targetSelectionSchema.and(
   z.object({

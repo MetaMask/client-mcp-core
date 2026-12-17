@@ -17,6 +17,7 @@ import type {
   PlatformScreenshotOptions,
   PlatformType,
   ScrollToElementOutcome,
+  WaitGoneOutcome,
   WithinScope,
 } from './types.js';
 import type {
@@ -41,6 +42,7 @@ import {
   collectTestIds,
   collectTrimmedA11ySnapshot,
   waitForTarget,
+  waitForTargetGone,
 } from '../tools/utils/discovery.js';
 import { findLabelForHiddenControl } from '../tools/utils/hidden-control.js';
 import { inspectLocator } from '../tools/utils/inspect.js';
@@ -246,6 +248,36 @@ export class PlaywrightPlatformDriver implements IPlatformDriver {
       refMap,
       timeoutMs,
       within,
+    );
+  }
+
+  /**
+   * Wait for an element to be hidden or leave the page.
+   *
+   * @param targetType - The type of target identifier.
+   * @param targetValue - The target value used for element lookup.
+   * @param refMap - Map of a11y refs to selectors.
+   * @param timeoutMs - Maximum time in milliseconds.
+   * @param within - Optional parent scope.
+   * @param minWaitMs - How long to wait for an absent target to appear.
+   * @returns Whether the target was seen before it went away.
+   */
+  async waitForElementGone(
+    targetType: TargetType,
+    targetValue: string,
+    refMap: Map<string, string>,
+    timeoutMs: number,
+    within?: WithinScope,
+    minWaitMs?: number,
+  ): Promise<WaitGoneOutcome> {
+    return waitForTargetGone(
+      this.#getPage(),
+      targetType,
+      targetValue,
+      refMap,
+      timeoutMs,
+      within,
+      minWaitMs,
     );
   }
 
