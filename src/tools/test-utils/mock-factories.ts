@@ -103,6 +103,7 @@ export function createMockSessionManager(
     // Navigation
     navigateToHome: vi.fn().mockResolvedValue(undefined),
     navigateToSettings: vi.fn().mockResolvedValue(undefined),
+    navigateToRoute: vi.fn().mockResolvedValue(undefined),
     navigateToUrl: vi.fn(),
     navigateToNotification: vi.fn(),
     waitForNotificationPage: vi.fn(),

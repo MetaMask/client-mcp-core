@@ -2523,10 +2523,39 @@ describe('routeCommand', () => {
     );
   });
 
+  it.each(['/settings', 'settings'])(
+    'routes navigate --route %s',
+    async (route) => {
+      await routeCommand('navigate', ['--route', route], 3000);
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        'http://127.0.0.1:3000/tool/navigate',
+        expect.objectContaining({
+          body: JSON.stringify({ screen: 'route', route }),
+        }),
+      );
+    },
+  );
+
   it('exits when navigate has no url', async () => {
     await expect(routeCommand('navigate', [], 3000)).rejects.toThrowError(
       'process.exit',
     );
+  });
+
+  it('exits when navigate --route has no value', async () => {
+    await expect(
+      routeCommand('navigate', ['--route'], 3000),
+    ).rejects.toThrowError('process.exit');
+  });
+
+  it('exits when navigate has both a url and --route', async () => {
+    await expect(
+      routeCommand(
+        'navigate',
+        ['http://example.com', '--route', '/settings'],
+        3000,
+      ),
+    ).rejects.toThrowError('process.exit');
   });
 
   it('routes navigate-home', async () => {

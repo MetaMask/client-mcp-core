@@ -47,7 +47,7 @@ export async function navigateTool(
     );
   }
 
-  const validScreens = ['home', 'settings', 'url', 'notification'];
+  const validScreens = ['home', 'settings', 'url', 'notification', 'route'];
   if (!validScreens.includes(input.screen)) {
     return createToolError(
       ErrorCodes.MM_INVALID_INPUT,
@@ -62,6 +62,15 @@ export async function navigateTool(
         break;
       case 'settings':
         await context.sessionManager.navigateToSettings();
+        break;
+      case 'route':
+        if (!context.sessionManager.navigateToRoute) {
+          return createToolError(
+            ErrorCodes.MM_CAPABILITY_NOT_AVAILABLE,
+            'navigate --route requires a session manager that implements navigateToRoute',
+          );
+        }
+        await context.sessionManager.navigateToRoute(input.route as string);
         break;
       case 'url':
         await context.sessionManager.navigateToUrl(input.url as string);
