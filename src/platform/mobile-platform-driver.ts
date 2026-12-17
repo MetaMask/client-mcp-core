@@ -582,35 +582,25 @@ export class MobilePlatformDriver implements IPlatformDriver {
     let wasPresent = false;
     for (;;) {
       const snapshot = await this.#backend.snapshot();
-      if (findElement(snapshot.hierarchy, query)) {
-        wasPresent = true;
-        const remaining = deadline - Date.now();
-        if (remaining <= 0) {
+      const present = Boolean(findElement(snapshot.hierarchy, query));
+      wasPresent ||= present;
+      const absentUntil = wasPresent ? 0 : startedAt + minWaitMs;
+      const waitUntil = present ? deadline : absentUntil;
+      const remaining = waitUntil - Date.now();
+      if (remaining <= 0) {
+        if (present) {
           throw new TargetStillPresentError(
             timeoutMs,
             `${targetType}:${targetValue}`,
             'screen',
           );
         }
-        await new Promise((resolve) =>
-          setTimeout(resolve, Math.min(GONE_POLL_INTERVAL_MS, remaining)),
-        );
-        continue;
+        const warnings = warningsOf(snapshot);
+        return warnings ? { warnings, wasPresent } : { wasPresent };
       }
-      const minWaitRemaining = wasPresent
-        ? 0
-        : startedAt + minWaitMs - Date.now();
-      if (minWaitRemaining > 0) {
-        await new Promise((resolve) =>
-          setTimeout(
-            resolve,
-            Math.min(GONE_POLL_INTERVAL_MS, minWaitRemaining),
-          ),
-        );
-        continue;
-      }
-      const warnings = warningsOf(snapshot);
-      return warnings ? { warnings, wasPresent } : { wasPresent };
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(GONE_POLL_INTERVAL_MS, remaining)),
+      );
     }
   }
 
