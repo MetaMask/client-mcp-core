@@ -655,7 +655,9 @@ describe('PlaywrightPlatformDriver', () => {
 
   describe('waitForElementGone', () => {
     it('delegates to waitForTargetGone', async () => {
-      vi.spyOn(discoveryModule, 'waitForTargetGone').mockResolvedValue();
+      vi.spyOn(discoveryModule, 'waitForTargetGone').mockResolvedValue({
+        wasPresent: true,
+      });
       const refMap = new Map();
       const within = { type: 'testId', value: 'list' } as const;
 
@@ -666,8 +668,9 @@ describe('PlaywrightPlatformDriver', () => {
           refMap,
           5000,
           within,
+          1500,
         ),
-      ).toStrictEqual({});
+      ).toStrictEqual({ wasPresent: true });
       expect(discoveryModule.waitForTargetGone).toHaveBeenCalledWith(
         expect.anything(),
         'testId',
@@ -675,6 +678,7 @@ describe('PlaywrightPlatformDriver', () => {
         refMap,
         5000,
         within,
+        1500,
       );
     });
   });

@@ -135,6 +135,12 @@ export type WaitForResult = {
   gone?: true;
   target: string;
   /**
+   * Only with `gone`: whether the target was seen before it was found
+   * absent (on mobile, in any read). `false` means it was never there,
+   * which a typo also produces.
+   */
+  wasPresent?: boolean;
+  /**
    * Mobile, with `gone`: the device read that found the target absent was
    * partial, so the target may only be missing from that read.
    */

@@ -16,6 +16,7 @@ import {
   navigateInputSchema,
   inspectInputSchema,
   hoverInputSchema,
+  waitForInputSchema,
   setViewportInputSchema,
   networkMockRouteRuleSchema,
   mockNetworkInputSchema,
@@ -1318,6 +1319,60 @@ describe('hoverInputSchema', () => {
     expect(hoverInputSchema.safeParse({}).success).toBe(false);
     expect(
       hoverInputSchema.safeParse({ testId: 'x', selector: '#x' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('waitForInputSchema minWaitMs', () => {
+  it('accepts minWaitMs with gone and the default timeout', () => {
+    expect(
+      waitForInputSchema.parse({
+        testId: 'spinner',
+        gone: true,
+        minWaitMs: 2000,
+      }),
+    ).toStrictEqual({
+      testId: 'spinner',
+      gone: true,
+      minWaitMs: 2000,
+      timeoutMs: 15000,
+    });
+  });
+
+  it('rejects minWaitMs without gone', () => {
+    expect(
+      waitForInputSchema.safeParse({ testId: 'spinner', minWaitMs: 2000 })
+        .success,
+    ).toBe(false);
+  });
+
+  it('rejects minWaitMs above timeoutMs and accepts it at the timeout', () => {
+    expect(
+      waitForInputSchema.safeParse({
+        testId: 'spinner',
+        gone: true,
+        timeoutMs: 2000,
+        minWaitMs: 2001,
+      }).success,
+    ).toBe(false);
+    expect(
+      waitForInputSchema.safeParse({
+        testId: 'spinner',
+        gone: true,
+        timeoutMs: 2000,
+        minWaitMs: 2000,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a negative or non-integer minWaitMs', () => {
+    expect(
+      waitForInputSchema.safeParse({ testId: 'x', gone: true, minWaitMs: -1 })
+        .success,
+    ).toBe(false);
+    expect(
+      waitForInputSchema.safeParse({ testId: 'x', gone: true, minWaitMs: 1.5 })
+        .success,
     ).toBe(false);
   });
 });

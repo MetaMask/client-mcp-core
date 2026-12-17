@@ -679,6 +679,7 @@ export function resolveTargetFromArgs(
 /** Interaction flags that consume the next token as their value. */
 const VALUE_FLAGS = new Set([
   '--timeout',
+  '--min-wait',
   '--selector',
   '--testid',
   '--within',
@@ -953,6 +954,7 @@ export async function routeCommand(
       break;
     }
     case 'wait-for': {
+      const gone = args.includes('--gone');
       const waitArgs = args.filter((arg) => arg !== '--gone');
       const waitTarget = getPositionalTarget(waitArgs);
       if (
@@ -961,15 +963,14 @@ export async function routeCommand(
         !args.includes('--testid')
       ) {
         failUsage(
-          'Usage: mm wait-for <ref> [--gone] [--timeout <ms>] [--selector <css>] [--testid <id>] [--within <scope>] [--frame <iframe>]',
+          'Usage: mm wait-for <ref> [--gone] [--timeout <ms>] [--min-wait <ms>] [--selector <css>] [--testid <id>] [--within <scope>] [--frame <iframe>]',
         );
       }
-      await sendInteractionRequest(
-        daemon,
-        '/tool/wait_for',
-        waitArgs,
-        args.includes('--gone') ? { gone: true } : undefined,
-      );
+      const minWaitMs = parseIntFlag(waitArgs, '--min-wait');
+      await sendInteractionRequest(daemon, '/tool/wait_for', waitArgs, {
+        ...(gone ? { gone: true } : {}),
+        ...(minWaitMs === undefined ? {} : { minWaitMs }),
+      });
       break;
     }
     case 'navigate': {
@@ -2553,8 +2554,9 @@ Interaction:
                       --frame lists only that iframe. --frame <iframe> on
                       actions targets a --testid or --selector inside it.
   mm screenshot [--name <name>] [--selector <css>] [--timeout <ms>] [--frame <iframe>]
-  mm wait-for <ref> [--gone] [--timeout <ms>] [--selector <css>] [--testid <id>] [--within <scope>] [--frame <iframe>]
+  mm wait-for <ref> [--gone] [--timeout <ms>] [--min-wait <ms>] [--selector <css>] [--testid <id>] [--within <scope>] [--frame <iframe>]
                       --gone waits until the element is absent or hidden.
+                      With --gone, --min-wait <ms> first waits for it to appear.
   mm wait-for-notification [--timeout <ms>]
   mm scroll-to-element <ref> [--selector <css>] [--testid <id>] [--timeout <ms>] [--within <scope>] [--direction up|down] [--maxAttempts <n>]
   mm clipboard <read|write> [text]

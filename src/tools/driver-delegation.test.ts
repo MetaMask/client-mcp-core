@@ -30,7 +30,7 @@ function createMockDriver(
       textLength: 5,
     }),
     waitForElement: vi.fn().mockResolvedValue(undefined),
-    waitForElementGone: vi.fn().mockResolvedValue({}),
+    waitForElementGone: vi.fn().mockResolvedValue({ wasPresent: true }),
     getText: vi
       .fn()
       .mockResolvedValue({ text: 'hello', target: 'testId:el', length: 5 }),
@@ -310,7 +310,12 @@ describe('tool delegation to context.driver', () => {
 
       expect(result).toMatchObject({
         ok: true,
-        result: { found: false, gone: true, target: 'testId:spinner' },
+        result: {
+          found: false,
+          gone: true,
+          target: 'testId:spinner',
+          wasPresent: true,
+        },
       });
       expect(driver.waitForElementGone).toHaveBeenCalledWith(
         'testId',
@@ -318,14 +323,41 @@ describe('tool delegation to context.driver', () => {
         context.refMap,
         3000,
         undefined,
+        undefined,
       );
       expect(driver.waitForElement).not.toHaveBeenCalled();
+    });
+
+    it('waitForTool with gone passes minWaitMs to the driver', async () => {
+      const driver = createMockDriver({
+        waitForElementGone: vi.fn().mockResolvedValue({ wasPresent: false }),
+      });
+
+      const result = await waitForTool(
+        { testId: 'spinner', gone: true, minWaitMs: 2000 },
+        createContextWithDriver(driver),
+      );
+
+      expect(result).toMatchObject({
+        ok: true,
+        result: { found: false, gone: true, wasPresent: false },
+      });
+      expect(driver.waitForElementGone).toHaveBeenCalledWith(
+        'testId',
+        'spinner',
+        expect.anything(),
+        15000,
+        undefined,
+        2000,
+      );
     });
 
     it('waitForTool with gone returns the warnings of a partial read', async () => {
       const warnings = ['ax-tree-fallback(from=axbridge,to=ax): …'];
       const driver = createMockDriver({
-        waitForElementGone: vi.fn().mockResolvedValue({ warnings }),
+        waitForElementGone: vi
+          .fn()
+          .mockResolvedValue({ wasPresent: false, warnings }),
       });
 
       const result = await waitForTool(
@@ -335,7 +367,7 @@ describe('tool delegation to context.driver', () => {
 
       expect(result).toMatchObject({
         ok: true,
-        result: { found: false, gone: true, warnings },
+        result: { found: false, gone: true, wasPresent: false, warnings },
       });
     });
 

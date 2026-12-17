@@ -259,7 +259,8 @@ export class PlaywrightPlatformDriver implements IPlatformDriver {
    * @param refMap - Map of a11y refs to selectors.
    * @param timeoutMs - Maximum time in milliseconds.
    * @param within - Optional parent scope.
-   * @returns Nothing extra on the browser.
+   * @param minWaitMs - How long to wait for an absent target to appear.
+   * @returns Whether the target was seen before it went away.
    */
   async waitForElementGone(
     targetType: TargetType,
@@ -267,16 +268,17 @@ export class PlaywrightPlatformDriver implements IPlatformDriver {
     refMap: Map<string, string>,
     timeoutMs: number,
     within?: WithinScope,
+    minWaitMs?: number,
   ): Promise<WaitGoneOutcome> {
-    await waitForTargetGone(
+    return waitForTargetGone(
       this.#getPage(),
       targetType,
       targetValue,
       refMap,
       timeoutMs,
       within,
+      minWaitMs,
     );
-    return {};
   }
 
   /**

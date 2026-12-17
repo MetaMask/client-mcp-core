@@ -554,14 +554,17 @@ export class MobilePlatformDriver implements IPlatformDriver {
 
   /**
    * Polls device snapshots until no element matches the target, with the
-   * same matching rule as `waitForElement`.
+   * same matching rule as `waitForElement`. A target absent at first is
+   * polled for up to `minWaitMs` until it appears.
    *
    * @param targetType - Target identifier type.
    * @param targetValue - Target value for element lookup.
    * @param refMap - Map of a11y refs to stable identifiers.
    * @param timeoutMs - Maximum wait time in milliseconds.
    * @param within - Must be undefined — scoped search is not supported on mobile.
-   * @returns The warnings of the snapshot that found the target absent.
+   * @param minWaitMs - How long to wait for an absent target to appear.
+   * @returns Whether the target was seen, and the warnings of the snapshot
+   * that found it absent.
    */
   async waitForElementGone(
     targetType: TargetType,
@@ -569,28 +572,45 @@ export class MobilePlatformDriver implements IPlatformDriver {
     refMap: Map<string, string>,
     timeoutMs: number,
     within?: WithinScope,
+    minWaitMs = 0,
   ): Promise<WaitGoneOutcome> {
     rejectWithinScope(within);
     const query = resolveTargetToQuery(targetType, targetValue, refMap);
     const { findElement } = await loadDeviceMcp();
-    const deadline = Date.now() + timeoutMs;
+    const startedAt = Date.now();
+    const deadline = startedAt + timeoutMs;
+    let wasPresent = false;
     for (;;) {
       const snapshot = await this.#backend.snapshot();
-      if (!findElement(snapshot.hierarchy, query)) {
-        const warnings = warningsOf(snapshot);
-        return warnings ? { warnings } : {};
-      }
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
-        throw new TargetStillPresentError(
-          timeoutMs,
-          `${targetType}:${targetValue}`,
-          'screen',
+      if (findElement(snapshot.hierarchy, query)) {
+        wasPresent = true;
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          throw new TargetStillPresentError(
+            timeoutMs,
+            `${targetType}:${targetValue}`,
+            'screen',
+          );
+        }
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(GONE_POLL_INTERVAL_MS, remaining)),
         );
+        continue;
       }
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(GONE_POLL_INTERVAL_MS, remaining)),
-      );
+      const minWaitRemaining = wasPresent
+        ? 0
+        : startedAt + minWaitMs - Date.now();
+      if (minWaitRemaining > 0) {
+        await new Promise((resolve) =>
+          setTimeout(
+            resolve,
+            Math.min(GONE_POLL_INTERVAL_MS, minWaitRemaining),
+          ),
+        );
+        continue;
+      }
+      const warnings = warningsOf(snapshot);
+      return warnings ? { warnings, wasPresent } : { wasPresent };
     }
   }
 

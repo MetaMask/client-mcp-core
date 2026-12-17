@@ -284,11 +284,13 @@ export async function waitForTool(
 
   try {
     if (input.gone) {
-      const { warnings } = await validated.driver.waitForElementGone(...args);
+      const { wasPresent, warnings } =
+        await validated.driver.waitForElementGone(...args, input.minWaitMs);
       return createToolSuccess({
         found: false,
         gone: true,
         target,
+        wasPresent,
         ...(warnings === undefined ? {} : { warnings }),
       });
     }

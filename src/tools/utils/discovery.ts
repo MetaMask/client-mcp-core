@@ -2038,7 +2038,8 @@ export async function waitForTarget(
 /**
  * Wait until no element of a target is visible: all are hidden or off the
  * page. A target inside a `within` parent that is not on the page is absent
- * too.
+ * too. A target absent at first is waited for up to `minWaitMs` until it
+ * appears.
  *
  * @param page The Playwright page to search
  * @param targetType The type of target identifier (a11yRef, testId, or CSS selector)
@@ -2046,6 +2047,8 @@ export async function waitForTarget(
  * @param refMap Map of a11y refs to selectors (used when targetType is 'a11yRef')
  * @param timeoutMs Maximum time to wait in milliseconds
  * @param within Optional parent scope — resolves the target within this element
+ * @param minWaitMs How long to wait for an absent target to appear
+ * @returns Whether the target was seen before it went away
  */
 export async function waitForTargetGone(
   page: Page,
@@ -2054,7 +2057,8 @@ export async function waitForTargetGone(
   refMap: Map<string, string>,
   timeoutMs: number,
   within?: WithinScope,
-): Promise<void> {
+  minWaitMs = 0,
+): Promise<{ wasPresent: boolean }> {
   const scope = within
     ? resolveTargetScoped(page, within.type, within.value, refMap).first()
     : page;
@@ -2066,13 +2070,27 @@ export async function waitForTargetGone(
           scope.locator('*'),
         )
       : resolveTargetScoped(scope, targetType, targetValue, refMap);
+  // Not strict: a target with several elements (skeleton rows) is gone
+  // when none of them is visible.
+  const visible = locator.locator('visible=true').first();
+  let wasPresent = await visible.isVisible();
+  let remainingMs = timeoutMs;
+  if (!wasPresent && minWaitMs > 0) {
+    const waitStart = Date.now();
+    try {
+      await visible.waitFor({ state: 'visible', timeout: minWaitMs });
+      wasPresent = true;
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'TimeoutError')) {
+        throw error;
+      }
+      return { wasPresent };
+    }
+    // Playwright treats timeout 0 as no timeout.
+    remainingMs = Math.max(timeoutMs - (Date.now() - waitStart), 1);
+  }
   try {
-    // Not strict: a target with several elements (skeleton rows) is gone
-    // when none of them is visible.
-    await locator
-      .locator('visible=true')
-      .first()
-      .waitFor({ state: 'hidden', timeout: timeoutMs });
+    await visible.waitFor({ state: 'hidden', timeout: remainingMs });
   } catch (error) {
     if (error instanceof Error && error.name === 'TimeoutError') {
       throw new TargetStillPresentError(
@@ -2083,4 +2101,5 @@ export async function waitForTargetGone(
     }
     throw error;
   }
+  return { wasPresent };
 }

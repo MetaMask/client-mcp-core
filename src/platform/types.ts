@@ -72,8 +72,15 @@ export type ScrollToElementOutcome = {
   bounds?: { x: number; y: number; width: number; height: number };
 };
 
-/** Mobile: the warnings of the device read that found the target absent. */
+/** What `waitForElementGone` saw on the way to absent. */
 export type WaitGoneOutcome = {
+  /**
+   * Whether the target was seen before it was found absent: on mobile, in
+   * any snapshot; on the browser, visible at the first read or while waiting
+   * for it with `minWaitMs`.
+   */
+  wasPresent: boolean;
+  /** Mobile: the warnings of the device read that found the target absent. */
   warnings?: string[];
 };
 
@@ -203,6 +210,7 @@ export type IPlatformDriver = {
     refMap: Map<string, string>,
     timeoutMs: number,
     within?: WithinScope,
+    minWaitMs?: number,
   ): Promise<WaitGoneOutcome>;
 
   getText(

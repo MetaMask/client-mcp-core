@@ -2513,6 +2513,14 @@ describe('routeCommand', () => {
       ['--testid', 'toast', '--gone', '--timeout', '5000'],
       { testId: 'toast', gone: true, timeoutMs: 5000 },
     ],
+    [
+      ['--testid', 'toast', '--gone', '--min-wait', '2000'],
+      { testId: 'toast', gone: true, minWaitMs: 2000 },
+    ],
+    [
+      ['--min-wait', '2000', '--gone', 'e5'],
+      { a11yRef: 'e5', gone: true, minWaitMs: 2000 },
+    ],
   ])('routes wait-for %j with gone', async (args, body) => {
     await routeCommand('wait-for', args, 3000);
     expect(globalThis.fetch).toHaveBeenCalledWith(

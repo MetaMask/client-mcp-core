@@ -1299,7 +1299,7 @@ describe('MobilePlatformDriver', () => {
             refMap,
             5000,
           ),
-        ).toStrictEqual({});
+        ).toStrictEqual({ wasPresent: false });
         expect(backend.snapshot).toHaveBeenCalledOnce();
         expect(backend.waitForElement).not.toHaveBeenCalled();
       },
@@ -1326,8 +1326,83 @@ describe('MobilePlatformDriver', () => {
       expect(backend.snapshot).toHaveBeenCalledOnce();
       await vi.advanceTimersByTimeAsync(501);
 
-      expect(await wait).toStrictEqual({});
+      expect(await wait).toStrictEqual({ wasPresent: true });
       expect(backend.snapshot).toHaveBeenCalledTimes(3);
+    });
+
+    it('waits up to minWaitMs for an absent target to appear, then until it leaves the screen', async () => {
+      vi.useFakeTimers();
+      const backend = createMockBackend({
+        snapshot: vi
+          .fn()
+          .mockResolvedValueOnce(snapshotOf([]))
+          .mockResolvedValueOnce(snapshotOf([menu]))
+          .mockResolvedValueOnce(snapshotOf([menu]))
+          .mockResolvedValue(snapshotOf([])),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      const wait = driver.waitForElementGone(
+        'testId',
+        'account-menu',
+        new Map(),
+        5000,
+        undefined,
+        3000,
+      );
+      await vi.advanceTimersByTimeAsync(1499);
+      expect(backend.snapshot).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(await wait).toStrictEqual({ wasPresent: true });
+      expect(backend.snapshot).toHaveBeenCalledTimes(4);
+    });
+
+    it('returns wasPresent false after minWaitMs when the target never appears', async () => {
+      vi.useFakeTimers();
+      const backend = createMockBackend({
+        snapshot: vi.fn().mockResolvedValue(snapshotOf([])),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      const wait = driver.waitForElementGone(
+        'testId',
+        'account-menu',
+        new Map(),
+        5000,
+        undefined,
+        2000,
+      );
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(backend.snapshot).toHaveBeenCalledTimes(4);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(await wait).toStrictEqual({ wasPresent: false });
+      expect(backend.snapshot).toHaveBeenCalledTimes(5);
+    });
+
+    it('ignores minWaitMs when the target is on the screen at the first snapshot', async () => {
+      vi.useFakeTimers();
+      const backend = createMockBackend({
+        snapshot: vi
+          .fn()
+          .mockResolvedValueOnce(snapshotOf([menu]))
+          .mockResolvedValue(snapshotOf([])),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      const wait = driver.waitForElementGone(
+        'testId',
+        'account-menu',
+        new Map(),
+        5000,
+        undefined,
+        3000,
+      );
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(await wait).toStrictEqual({ wasPresent: true });
+      expect(backend.snapshot).toHaveBeenCalledTimes(2);
     });
 
     it('returns the warnings of the partial read that found the target absent', async () => {
@@ -1349,6 +1424,7 @@ describe('MobilePlatformDriver', () => {
           5000,
         ),
       ).toStrictEqual({
+        wasPresent: false,
         warnings: [
           expect.stringMatching(
             /^ax-tree-fallback\(from=axbridge,to=ax,reason=not-responding\): the full read failed/u,
