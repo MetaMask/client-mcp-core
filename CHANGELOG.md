@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0]
+
+### Added
+
+- feat: read the mobile app state through the consumer state capability in get_state, describe_screen and launch ([#152](https://github.com/MetaMask/client-mcp-core/pull/152))
+- feat: add wait-for --gone to wait until a target is absent ([#148](https://github.com/MetaMask/client-mcp-core/pull/148))
+- feat: add mm navigate --route for in-tab Extension route changes ([#151](https://github.com/MetaMask/client-mcp-core/pull/151))
+- feat: report the mobile screenshot coordinate space (pointWidth, pointHeight, scale) ([#146](https://github.com/MetaMask/client-mcp-core/pull/146))
+- feat: accept the cancun, osaka and amsterdam hardforks when seeding contracts ([#135](https://github.com/MetaMask/client-mcp-core/pull/135))
+
+### Changed
+
+- chore: bump @metamask/device-mcp to ^0.12.0 ([#153](https://github.com/MetaMask/client-mcp-core/pull/153))
+- ci: migrate npm publishing to v8 ([#150](https://github.com/MetaMask/client-mcp-core/pull/150))
+
+### Fixed
+
+- fix: fail fast on an absent mobile target, and collect no observation after a failed call ([#147](https://github.com/MetaMask/client-mcp-core/pull/147))
+
 ## [0.17.0]
 
 ### Changed
@@ -236,7 +255,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - feat: initial release
 
-[Unreleased]: https://github.com/MetaMask/client-mcp-core/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/MetaMask/client-mcp-core/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/MetaMask/client-mcp-core/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/MetaMask/client-mcp-core/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/MetaMask/client-mcp-core/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/MetaMask/client-mcp-core/compare/v0.15.0...v0.16.0
