@@ -9,16 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.18.0]
 
-### Uncategorized
+### Added
 
 - feat: read the mobile app state through the consumer state capability in get_state, describe_screen and launch ([#152](https://github.com/MetaMask/client-mcp-core/pull/152))
 - feat: add wait-for --gone to wait until a target is absent ([#148](https://github.com/MetaMask/client-mcp-core/pull/148))
 - feat: add mm navigate --route for in-tab Extension route changes ([#151](https://github.com/MetaMask/client-mcp-core/pull/151))
-- chore: bump @metamask/device-mcp to ^0.12.0 ([#153](https://github.com/MetaMask/client-mcp-core/pull/153))
-- ci: migrate npm publishing to v8 ([#150](https://github.com/MetaMask/client-mcp-core/pull/150))
-- fix: fail fast on an absent mobile target, and collect no observation after a failed call ([#147](https://github.com/MetaMask/client-mcp-core/pull/147))
 - feat: report the mobile screenshot coordinate space (pointWidth, pointHeight, scale) ([#146](https://github.com/MetaMask/client-mcp-core/pull/146))
 - feat: accept the cancun, osaka and amsterdam hardforks when seeding contracts ([#135](https://github.com/MetaMask/client-mcp-core/pull/135))
+
+### Changed
+
+- chore: bump @metamask/device-mcp to ^0.12.0 ([#153](https://github.com/MetaMask/client-mcp-core/pull/153))
+- ci: migrate npm publishing to v8 ([#150](https://github.com/MetaMask/client-mcp-core/pull/150))
+
+### Fixed
+
+- fix: fail fast on an absent mobile target, and collect no observation after a failed call ([#147](https://github.com/MetaMask/client-mcp-core/pull/147))
 
 ## [0.17.0]
 
