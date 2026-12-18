@@ -67,12 +67,15 @@ export type ExtensionState = {
   chainId?: number | null;
   balance?: string | null;
   /**
-   * `'stub'` when the state is partial: fields that were not read from the
-   * app are omitted (for example, the mobile driver only knows `isLoaded`
-   * and `extensionId`; a consumer may add fields it did read). Absent when
-   * the state was fully read.
+   * `'app'` when the state was read from the app. `'stub'` when it is
+   * partial: fields that were not read from the app are omitted (for
+   * example, the mobile driver only knows `isLoaded` and `extensionId`; a
+   * consumer may add fields it did read). Absent on the browser, where the
+   * state is read from the page.
    */
-  source?: 'stub';
+  source?: 'app' | 'stub';
+  /** With `source: 'stub'`: why the app was not read, and what to check. */
+  hint?: string;
   activeTab?: {
     role: string;
     url: string;
@@ -194,7 +197,11 @@ export type ContractSeedingCapability = {
 };
 
 export type StateSnapshotCapability = {
-  getState(page: Page, options: StateOptions): Promise<StateSnapshot>;
+  /** `page` is undefined on mobile. */
+  getState(
+    page: Page | undefined,
+    options: StateOptions,
+  ): Promise<StateSnapshot>;
   detectCurrentScreen(page: Page): Promise<string>;
 };
 

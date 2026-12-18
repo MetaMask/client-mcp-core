@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { classifyStateError } from './error-classification.js';
 import type { GetStateResult, TabInfo } from './types';
 import { ErrorCodes } from './types';
+import { readAppState } from './utils/app-state.js';
 import {
   createToolError,
   createToolSuccess,
@@ -74,7 +75,7 @@ export async function getStateTool(
             context.sessionManager,
             stateSnapshotCapability,
           )
-        : await context.driver.getAppState();
+        : await readAppState(context, context.driver);
 
     const trackedPages = context.sessionManager.getTrackedPages();
     let activeTab: TabInfo;

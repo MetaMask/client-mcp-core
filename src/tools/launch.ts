@@ -1,5 +1,6 @@
 import type { LaunchInput, LaunchPrerequisite, LaunchResult } from './types';
 import { ErrorCodes } from './types';
+import { readAppState } from './utils/app-state.js';
 import { createToolError, createToolSuccess } from './utils.js';
 import { getActiveSessionEvents } from '../events/session-events.js';
 import { cleanupSession } from '../server/cleanup-session.js';
@@ -125,9 +126,13 @@ export async function launchTool(
     applyHermesDefaults(sessionManager, input, { metroPort, deviceId });
     await startSessionEvents(context);
     const isProdMode = sessionManager.getEnvironmentMode() === 'prod';
+    const driver = sessionManager.getPlatformDriver?.();
 
     return createToolSuccess({
       ...launchResult,
+      ...(driver && {
+        state: await readAppState(context, driver, async () => result.state),
+      }),
       ...(isProdMode &&
         input.selfOnboarding !== true && {
           prerequisites: PROD_MODE_PREREQUISITES,

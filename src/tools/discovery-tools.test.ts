@@ -723,6 +723,34 @@ describe('discovery-tools', () => {
       );
     });
 
+    it('reads the mobile state through the capability', async () => {
+      const context = createMockContext();
+      const appState = { isLoaded: true, extensionId: '', source: 'app' };
+      context.workflowContext = {
+        stateSnapshot: {
+          getState: vi.fn().mockResolvedValue(appState),
+          detectCurrentScreen: vi.fn(),
+        },
+      } as unknown as ToolContext['workflowContext'];
+      const driver = {
+        getPlatform: () => 'android',
+        getAppState: vi.fn(),
+        captureScreen: vi.fn().mockResolvedValue({
+          nodes: [],
+          refMap: new Map(),
+          getTestIds: async () => [],
+        }),
+      };
+
+      const result = await describeScreenTool({}, {
+        ...context,
+        driver,
+      } as unknown as ToolContext);
+
+      expect(result.ok && result.result.state).toStrictEqual(appState);
+      expect(driver.getAppState).not.toHaveBeenCalled();
+    });
+
     it('stops after captureScreen when the request is aborted', async () => {
       const controller = new AbortController();
       const context = createMockContext();

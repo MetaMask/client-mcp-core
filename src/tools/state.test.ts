@@ -284,6 +284,40 @@ describe('getStateTool', () => {
     });
   });
 
+  describe('on mobile', () => {
+    it('reads the state through the capability', async () => {
+      const appState = {
+        isLoaded: true,
+        extensionId: 'io.metamask',
+        isUnlocked: true,
+        currentScreen: 'home',
+        source: 'app' as const,
+      };
+      const stateSnapshotCapability: StateSnapshotCapability = {
+        getState: vi.fn().mockResolvedValue(appState),
+        detectCurrentScreen: vi.fn(),
+      };
+      const context = createMockContext({
+        hasActive: true,
+        sessionState: { extensionId: 'io.metamask' } as never,
+        stateSnapshotCapability,
+      });
+      const getAppState = vi.fn();
+      context.driver = {
+        getPlatform: () => 'ios',
+        getAppState,
+      } as unknown as ToolContext['driver'];
+
+      const result = await getStateTool({}, context);
+
+      expect(result.ok && result.result.state).toStrictEqual(appState);
+      expect(stateSnapshotCapability.getState).toHaveBeenCalledWith(undefined, {
+        extensionId: 'io.metamask',
+      });
+      expect(getAppState).not.toHaveBeenCalled();
+    });
+  });
+
   describe('error handling', () => {
     it('returns error when no active session', async () => {
       const context = createMockContext({ hasActive: false });
