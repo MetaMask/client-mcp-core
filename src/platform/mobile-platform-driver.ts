@@ -400,7 +400,7 @@ export class MobilePlatformDriver implements IPlatformDriver {
     signal?.throwIfAborted();
     try {
       await withTimeout(
-        this.#backend.tapElement(query, { element }),
+        async () => this.#backend.tapElement(query, { element }),
         deadline - Date.now(),
         'tapElement',
       );
@@ -412,7 +412,7 @@ export class MobilePlatformDriver implements IPlatformDriver {
     }
     // Nothing was tapped: the keyboard was on top of the target.
     await withTimeout(
-      this.#backend.dismissKeyboard(),
+      async () => this.#backend.dismissKeyboard(),
       deadline - Date.now(),
       'dismissKeyboard',
     );
@@ -420,7 +420,7 @@ export class MobilePlatformDriver implements IPlatformDriver {
     const moved = await locate(Math.max(0, deadline - Date.now()));
     signal?.throwIfAborted();
     await withTimeout(
-      this.#backend.tapElement(query, { element: moved }),
+      async () => this.#backend.tapElement(query, { element: moved }),
       deadline - Date.now(),
       'tapElement',
     );
@@ -444,7 +444,7 @@ export class MobilePlatformDriver implements IPlatformDriver {
     deadline: number,
   ): Promise<UIElement> {
     const { hierarchy } = await withTimeout(
-      this.#backend.snapshot(),
+      async () => this.#backend.snapshot(),
       deadline - Date.now(),
       'snapshot',
     );
@@ -523,13 +523,17 @@ export class MobilePlatformDriver implements IPlatformDriver {
     signal?.throwIfAborted();
     let remaining = deadline - Date.now();
     await withTimeout(
-      this.#backend.tapElement(query, { element }),
+      async () => this.#backend.tapElement(query, { element }),
       remaining,
       'tapElement',
     );
     signal?.throwIfAborted();
     remaining = deadline - Date.now();
-    await withTimeout(this.#backend.typeText(text), remaining, 'typeText');
+    await withTimeout(
+      async () => this.#backend.typeText(text),
+      remaining,
+      'typeText',
+    );
     return { typed: true, target, textLength: text.length };
   }
 
@@ -625,7 +629,7 @@ export class MobilePlatformDriver implements IPlatformDriver {
     await this.#backend.waitForElement(query, timeoutMs);
     const remaining = deadline - Date.now();
     const text = await withTimeout(
-      this.#backend.getElementText(query),
+      async () => this.#backend.getElementText(query),
       remaining,
       'getElementText',
     );
@@ -1794,13 +1798,19 @@ function rejectWithinScope(within: WithinScope | undefined): void {
 }
 
 /**
- * @param promise - The operation to race against the deadline.
+ * Runs a backend operation within the remaining timeout budget.
+ *
+ * The operation is a function so that it never starts once the budget is
+ * spent: a started device capture that nothing awaits rejects later as an
+ * unhandled rejection, which ends the daemon process.
+ *
+ * @param operation - Starts the operation to race against the deadline.
  * @param remainingMs - Milliseconds remaining in the timeout budget.
  * @param operationName - Label for the timeout error message.
- * @returns The result of the promise if it resolves within the budget.
+ * @returns The result of the operation if it resolves within the budget.
  */
 async function withTimeout<TResult>(
-  promise: Promise<TResult>,
+  operation: () => Promise<TResult>,
   remainingMs: number,
   operationName: string,
 ): Promise<TResult> {
@@ -1810,7 +1820,7 @@ async function withTimeout<TResult>(
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      promise,
+      operation(),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => reject(new Error(`Timeout exceeded during ${operationName}`)),

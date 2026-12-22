@@ -891,6 +891,7 @@ describe('MobilePlatformDriver', () => {
       await expect(
         driver.click('testId', 'btn', new Map(), 1),
       ).rejects.toThrowError('Timeout exceeded');
+      expect(backend.tapElement).not.toHaveBeenCalled();
     });
 
     it('throws when tapElement exceeds remaining budget', async () => {
@@ -1512,6 +1513,25 @@ describe('MobilePlatformDriver', () => {
         text: '0.5 ETH',
         exact: true,
       });
+    });
+
+    it('does not start reading the text once waitForElement spent the budget', async () => {
+      const backend = createMockBackend({
+        waitForElement: vi
+          .fn()
+          .mockImplementation(
+            async () => new Promise((resolve) => setTimeout(resolve, 50)),
+          ),
+        getElementText: vi
+          .fn()
+          .mockRejectedValue(new Error('Failed to capture the UI hierarchy')),
+      });
+      const driver = new MobilePlatformDriver(backend);
+
+      await expect(
+        driver.getText('testId', 'total-balance-text', new Map(), 1),
+      ).rejects.toThrowError('Timeout exceeded before getElementText');
+      expect(backend.getElementText).not.toHaveBeenCalled();
     });
 
     it('throws when within scope is provided', async () => {
